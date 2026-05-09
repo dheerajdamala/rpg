@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "564729598808",
+    "project_id": "real-life-rpg-c4849",
+    "storage_bucket": "real-life-rpg-c4849.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:564729598808:android:c6254e4e1d4c3df6530b2d",
+        "android_client_info": {
+          "package_name": "com.realliferpg.rpg_frontend"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDd05A_ap47KnvcpzNG9TrDLTgMhSGDLvU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

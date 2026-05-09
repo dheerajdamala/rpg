@@ -1,0 +1,15 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+# Install dependencies
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copy source
+COPY app/ ./app/
+COPY run.py .
+
+EXPOSE 8001
+
+CMD ["python", "run.py"]

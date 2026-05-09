@@ -1,0 +1,41 @@
+services:
+  # Python AI Microservice
+  - type: web
+    name: rpg-ai-service
+    runtime: docker
+    region: singapore # Change to your preferred region
+    plan: free # Use 'free' or 'starter'
+    dockerContext: ./ai-service
+    dockerfilePath: ./ai-service/Dockerfile
+    envVars:
+      - key: PORT
+        value: 8001
+      - key: GEMINI_API_KEY
+        sync: false # Set this in Render Dashboard
+    healthCheckPath: /health
+
+  # Node.js Express Backend
+  - type: web
+    name: rpg-backend
+    runtime: docker
+    region: singapore
+    plan: free
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
+    envVars:
+      - key: PORT
+        value: 3000
+      - key: NODE_ENV
+        value: production
+      - key: AI_SERVICE_URL
+        value: http://rpg-ai-service:8001
+      # Firebase credentials should be set in Render Dashboard for security
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: FIREBASE_CLIENT_EMAIL
+        sync: false
+      - key: FIREBASE_PRIVATE_KEY
+        sync: false
+      - key: APP_SECRET
+        sync: false
+    healthCheckPath: /health
