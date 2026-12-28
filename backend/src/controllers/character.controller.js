@@ -101,16 +101,60 @@ const equipItem = async (req, res, next) => {
     }
 
     // Verify item is in user's inventory
+    let itemData = null;
     if (itemId !== null) {
       const itemDoc = await db.collection('inventory').doc(uid).collection('items').doc(itemId).get();
       if (!itemDoc.exists) {
         return res.status(404).json({ error: 'Item not in your inventory.' });
       }
+      itemData = itemDoc.data();
     }
 
-    await db.collection('characters').doc(uid).update({
-      [`equippedOutfit.${slot}`]: itemId || null,
-    });
+    const charRef = db.collection('characters').doc(uid);
+    const charDoc = await charRef.get();
+    if (!charDoc.exists) {
+      return res.status(404).json({ error: 'Character not found. Please register first.' });
+    }
+    const previousItemId = charDoc.data()?.equippedOutfit?.[slot] || null;
+    const invCol = db.collection('inventory').doc(uid).collection('items');
+
+    const batch = db.batch();
+    batch.update(charRef, { [`equippedOutfit.${slot}`]: itemId || null });
+    if (previousItemId && previousItemId !== itemId) {
+      const prevRef = invCol.doc(previousItemId);
+      const prevDoc = await prevRef.get();
+      if (prevDoc.exists) {
+        batch.update(prevRef, { isEquipped: false });
+      }
+    }
+    if (itemId) {
+      batch.update(invCol.doc(itemId), { isEquipped: true });
+    }
+
+    // Recompute stat bonuses cleanly when swapping items
+    if (previousItemId !== itemId) {
+      const userRef = db.collection('users').doc(uid);
+      const userDoc = await userRef.get();
+      if (userDoc.exists) {
+        const stats = { ...(userDoc.data()?.stats || {}) };
+        if (previousItemId) {
+          const prevDoc = await invCol.doc(previousItemId).get();
+          const prevBonus = prevDoc.exists ? (prevDoc.data()?.statsBonus || {}) : {};
+          Object.entries(prevBonus).forEach(([key, value]) => {
+            const normalized = statKey(key);
+            stats[normalized] = Math.max(0, (stats[normalized] || 0) - Number(value || 0));
+          });
+        }
+        const nextBonus = itemData?.statsBonus || {};
+        Object.entries(nextBonus).forEach(([key, value]) => {
+          const normalized = statKey(key);
+          stats[normalized] = (stats[normalized] || 0) + Number(value || 0);
+        });
+        batch.update(userRef, { stats });
+      }
+    }
+
+    await batch.commit();
 
     logger.info(`${uid} equipped ${itemId} in slot ${slot}`);
     res.json({ message: `Equipped ${itemId || 'nothing'} in ${slot} slot.` });
@@ -130,6 +174,9 @@ const equipUploadedOutfit = async (req, res, next) => {
     const charRef = db.collection('characters').doc(uid);
     const userRef = db.collection('users').doc(uid);
     const [charDoc, userDoc] = await Promise.all([charRef.get(), userRef.get()]);
+    if (!charDoc.exists || !userDoc.exists) {
+      return res.status(404).json({ error: 'Character or user profile not found.' });
+    }
     const outfits = charDoc.data()?.uploadedOutfits || [];
     const char = charDoc.data() || {};
     const outfit = outfits.find(o => o.id === outfitId);
@@ -183,7 +230,10 @@ const uploadOutfit = async (req, res, next) => {
     // Save to character's uploadedOutfits array
     const charRef = db.collection('characters').doc(uid);
     const charDoc = await charRef.get();
-    const existingOutfits = charDoc.data().uploadedOutfits || [];
+    if (!charDoc.exists) {
+      return res.status(404).json({ error: 'Character not found. Please register first.' });
+    }
+    const existingOutfits = charDoc.data()?.uploadedOutfits || [];
 
     const newOutfit = {
       id: outfitId,
@@ -203,7 +253,7 @@ const uploadOutfit = async (req, res, next) => {
     logger.info(`Outfit uploaded for ${uid}: ${outfitId}`);
     res.status(201).json({ message: 'Outfit processed!', outfit: newOutfit });
   } catch (error) {
-    if (error.code === 'ECONNREFUSED') {
+    if (error.code === 'ECONNREFUSED' || error.code === 'ENOTFOUND' || error.code === 'ECONNABORTED') {
       return res.status(503).json({ error: 'AI service unavailable. Please try again later.' });
     }
     next(error);

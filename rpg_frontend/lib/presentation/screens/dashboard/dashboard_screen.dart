@@ -77,23 +77,37 @@ class DashboardScreen extends ConsumerWidget {
                 end: Alignment.bottomCenter,
               ),
             ),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
-                      image: const DecorationImage(
-                        image: NetworkImage(
-                            'https://images.unsplash.com/photo-1518709268805-4e9042af2176?auto=format&fit=crop&w=900&q=70'),
-                        fit: BoxFit.cover,
-                        opacity: 0.28,
+            child: RefreshIndicator(
+              color: AppTheme.secondary,
+              backgroundColor: AppTheme.surface,
+              onRefresh: () async {
+                ref.invalidate(userProvider);
+              },
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF1D2A22), Color(0xFF121814)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        border: Border.all(
+                            color: AppTheme.secondary.withValues(alpha: 0.85)),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.4),
+                            blurRadius: 12,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
                       ),
-                      border: Border.all(color: AppTheme.secondary),
-                    ),
                     child: Row(
                       children: [
                         Container(
@@ -182,6 +196,7 @@ class DashboardScreen extends ConsumerWidget {
               ),
             ),
           ),
+        ),
         );
       },
     );

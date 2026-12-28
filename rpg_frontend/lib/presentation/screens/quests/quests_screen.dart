@@ -78,32 +78,44 @@ class QuestsScreen extends ConsumerWidget {
                 final quest = quests[index];
                 return QuestCard(
                   quest: quest,
-                  onComplete: () {
-                    ref.read(questsProvider.notifier).completeQuest(quest.id);
+                  onComplete: () async {
+                    final ok = await ref
+                        .read(questsProvider.notifier)
+                        .completeQuest(quest.id);
+                    if (!context.mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Row(
                           children: [
-                            const Icon(LucideIcons.check, color: Colors.white),
+                            Icon(ok ? LucideIcons.check : LucideIcons.alertTriangle,
+                                color: Colors.white),
                             const SizedBox(width: 8),
-                            Text('+${quest.xpReward} XP Gained!'),
+                            Text(ok
+                                ? '+${quest.xpReward} XP Gained!'
+                                : 'Could not complete quest.'),
                           ],
                         ),
-                        backgroundColor: AppTheme.accent,
+                        backgroundColor: ok ? AppTheme.accent : AppTheme.danger,
                         behavior: SnackBarBehavior.floating,
                         duration: const Duration(seconds: 2),
                       ),
                     );
                   },
-                  onFail: () {
-                    ref.read(questsProvider.notifier).failQuest(quest.id);
+                  onFail: () async {
+                    final ok = await ref
+                        .read(questsProvider.notifier)
+                        .failQuest(quest.id);
+                    if (!context.mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Row(
                           children: [
-                            const Icon(LucideIcons.skull, color: Colors.white),
+                            Icon(ok ? LucideIcons.skull : LucideIcons.alertTriangle,
+                                color: Colors.white),
                             const SizedBox(width: 8),
-                            Text('-${quest.hpPenalty} HP Lost!'),
+                            Text(ok
+                                ? '-${quest.hpPenalty} HP Lost!'
+                                : 'Could not update quest.'),
                           ],
                         ),
                         backgroundColor: AppTheme.danger,

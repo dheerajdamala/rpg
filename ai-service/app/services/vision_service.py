@@ -184,9 +184,18 @@ async def analyze_outfit_image(image_base64: str) -> Dict:
 
     try:
         model = _get_client()
+        raw_b64 = image_base64
+        mime_type = "image/jpeg"
+        if "," in raw_b64 and raw_b64.startswith("data:"):
+            header, raw_b64 = raw_b64.split(",", 1)
+            if "png" in header:
+                mime_type = "image/png"
+            elif "webp" in header:
+                mime_type = "image/webp"
+        image_bytes = base64.b64decode(raw_b64)
         image_data = {
-            "mime_type": "image/jpeg",
-            "data": image_base64,
+            "mime_type": mime_type,
+            "data": image_bytes,
         }
         response = model.generate_content([prompt, image_data])
         text = response.text.strip()

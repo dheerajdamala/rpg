@@ -136,8 +136,8 @@ const completeTask = async (req, res, next) => {
     if (task.userId !== uid) {
       return res.status(403).json({ error: 'Not your quest.' });
     }
-    if (task.completed) {
-      return res.status(409).json({ error: 'Quest already completed.' });
+    if (task.completed || task.failed) {
+      return res.status(409).json({ error: 'Quest already resolved.' });
     }
 
     const userRef = db.collection('users').doc(uid);

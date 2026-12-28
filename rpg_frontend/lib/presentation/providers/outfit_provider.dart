@@ -1,8 +1,9 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:rpg_frontend/presentation/providers/user_provider.dart';
 import 'package:rpg_frontend/services/api_client.dart';
 
 class OutfitAnalysisResult {
@@ -36,23 +37,27 @@ class OutfitRepository {
   final Ref ref;
   OutfitRepository(this.ref);
 
-  Future<OutfitAnalysisResult> analyzeOutfit(String imagePath) async {
+  Future<OutfitAnalysisResult> analyzeOutfit(XFile imageFile) async {
     try {
-      final bytes = await File(imagePath).readAsBytes();
+      final bytes = await imageFile.readAsBytes();
       final imageBase64 = base64Encode(bytes);
 
       final response = await ref.read(apiClientProvider).post(
         '/character/upload-outfit',
         data: {
           'imageBase64': imageBase64,
-          'imageName': 'Camera Outfit',
+          'imageName': imageFile.name.isNotEmpty
+              ? imageFile.name
+              : 'Camera Outfit',
         },
       );
 
-      if (response.statusCode == 200) {
-        return OutfitAnalysisResult.fromJson(response.data);
+      final code = response.statusCode ?? 0;
+      if (code >= 200 && code < 300) {
+        return OutfitAnalysisResult.fromJson(
+            Map<String, dynamic>.from(response.data));
       } else {
-        throw Exception('Failed to analyze outfit: ${response.statusCode}');
+        throw Exception('Failed to analyze outfit: $code');
       }
     } catch (e) {
       debugPrint('AI Service Error: $e');
@@ -65,6 +70,7 @@ class OutfitRepository {
       '/character/equip-uploaded-outfit',
       data: {'outfitId': outfitId},
     );
+    ref.invalidate(userProvider);
   }
 }
 
@@ -77,10 +83,10 @@ class OutfitNotifier extends StateNotifier<AsyncValue<OutfitAnalysisResult?>> {
 
   OutfitNotifier(this._repository) : super(const AsyncData(null));
 
-  Future<OutfitAnalysisResult?> analyzeImage(String imagePath) async {
+  Future<OutfitAnalysisResult?> analyzeImage(XFile imageFile) async {
     state = const AsyncLoading();
     try {
-      final result = await _repository.analyzeOutfit(imagePath);
+      final result = await _repository.analyzeOutfit(imageFile);
       state = AsyncData(result);
       return result;
     } catch (e, st) {

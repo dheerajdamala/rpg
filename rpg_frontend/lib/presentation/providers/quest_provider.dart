@@ -62,25 +62,29 @@ class QuestRepository {
         .toList();
   }
 
-  Future<void> completeTask(String id) async {
+  Future<bool> completeTask(String id) async {
     try {
       final dio = ref.read(apiClientProvider);
       await dio.patch('/tasks/$id/complete');
       // Refresh user profile to get new XP/Gold
       ref.invalidate(userProvider);
+      return true;
     } catch (e) {
       debugPrint('Failed to complete task: $e');
+      return false;
     }
   }
 
-  Future<void> failTask(String id) async {
+  Future<bool> failTask(String id) async {
     try {
       final dio = ref.read(apiClientProvider);
       await dio.patch('/tasks/$id/fail');
       // Refresh user profile to get new HP
       ref.invalidate(userProvider);
+      return true;
     } catch (e) {
       debugPrint('Failed to fail task: $e');
+      return false;
     }
   }
 }
@@ -108,48 +112,52 @@ class QuestNotifier extends StateNotifier<AsyncValue<List<QuestTask>>> {
     }
   }
 
-  Future<void> completeQuest(String id) async {
-    // Optimistic UI update
-    if (state.value != null) {
-      final currentTasks = state.value!;
+  Future<void> refresh() => _loadTasks();
+
+  Future<bool> completeQuest(String id) async {
+    final previous = state.value;
+    if (previous != null) {
       state = AsyncData(
-        currentTasks
+        previous
             .map((q) => q.id == id ? q.copyWith(isCompleted: true) : q)
             .toList(),
       );
+    }
 
-      // Remove from view shortly after
-      Future.delayed(const Duration(seconds: 1), () {
+    final ok = await _repository.completeTask(id);
+    if (ok) {
+      Future.delayed(const Duration(milliseconds: 600), () {
         if (mounted && state.value != null) {
           state = AsyncData(state.value!.where((q) => q.id != id).toList());
         }
       });
+    } else if (previous != null && mounted) {
+      state = AsyncData(previous);
     }
-
-    // Hit Backend
-    await _repository.completeTask(id);
+    return ok;
   }
 
-  Future<void> failQuest(String id) async {
-    // Optimistic UI update
-    if (state.value != null) {
-      final currentTasks = state.value!;
+  Future<bool> failQuest(String id) async {
+    final previous = state.value;
+    if (previous != null) {
       state = AsyncData(
-        currentTasks
+        previous
             .map((q) => q.id == id ? q.copyWith(isFailed: true) : q)
             .toList(),
       );
+    }
 
-      // Remove from view shortly after
-      Future.delayed(const Duration(seconds: 1), () {
+    final ok = await _repository.failTask(id);
+    if (ok) {
+      Future.delayed(const Duration(milliseconds: 600), () {
         if (mounted && state.value != null) {
           state = AsyncData(state.value!.where((q) => q.id != id).toList());
         }
       });
+    } else if (previous != null && mounted) {
+      state = AsyncData(previous);
     }
-
-    // Hit Backend
-    await _repository.failTask(id);
+    return ok;
   }
 
   Future<void> createQuest({

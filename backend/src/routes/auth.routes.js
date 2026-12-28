@@ -1,7 +1,6 @@
 const express = require('express');
 const router = express.Router();
 const { db } = require('../config/firebase');
-const { admin } = require('../config/firebase');
 const { logger } = require('../config/logger');
 
 /**
@@ -77,6 +76,7 @@ router.post('/register', async (req, res, next) => {
       id: 'sword_wooden',
       name: 'Wooden Sword',
       type: 'weapon',
+      slot: 'weapon',
       rarity: 'common',
       description: 'Every hero starts somewhere.',
       iconUrl: '',

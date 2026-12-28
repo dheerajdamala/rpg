@@ -65,7 +65,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       body: Container(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
-            colors: [AppTheme.background, Color(0xFF2A1B38)],
+            colors: [AppTheme.background, Color(0xFF132019)],
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
           ),

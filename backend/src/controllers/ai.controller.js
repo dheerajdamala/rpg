@@ -128,7 +128,7 @@ const analyzeBehavior = async (req, res, next) => {
     logger.info(`Behavior analysis generated for ${uid}`);
     res.json({ report, cached: false });
   } catch (error) {
-    if (error.code === 'ECONNREFUSED') {
+    if (error.code === 'ECONNREFUSED' || error.code === 'ENOTFOUND' || error.code === 'ECONNABORTED') {
       return res.status(503).json({ error: 'AI service unavailable. Please try again later.' });
     }
     next(error);
@@ -158,7 +158,7 @@ const processOutfit = async (req, res, next) => {
       stat_boosts: buildOutfitStats(tags),
     });
   } catch (error) {
-    if (error.code === 'ECONNREFUSED') {
+    if (error.code === 'ECONNREFUSED' || error.code === 'ENOTFOUND' || error.code === 'ECONNABORTED') {
       return res.status(503).json({ error: 'AI service unavailable.' });
     }
     next(error);

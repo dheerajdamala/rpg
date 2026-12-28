@@ -36,7 +36,7 @@ class StatOrb extends StatelessWidget {
 
               // Progress Arc
               TweenAnimationBuilder<double>(
-                tween: Tween(begin: 0.0, end: percentage),
+                tween: Tween(begin: 0.0, end: percentage.clamp(0.0, 1.0)),
                 duration: const Duration(milliseconds: 1200),
                 curve: Curves.easeOutCubic,
                 builder: (context, val, child) {

@@ -157,30 +157,39 @@ class InventoryScreen extends ConsumerWidget {
                                 width: double.infinity,
                                 child: ElevatedButton(
                                   style: ElevatedButton.styleFrom(
-                                    backgroundColor: item.isOwned
-                                        ? AppTheme.surface
-                                        : (canBuy
-                                            ? AppTheme.primary
-                                            : Colors.grey.shade800),
-                                    foregroundColor: Colors.white,
+                                    backgroundColor: item.isEquipped
+                                        ? AppTheme.accent.withValues(alpha: 0.25)
+                                        : item.isOwned
+                                            ? AppTheme.surface
+                                            : (canBuy
+                                                ? AppTheme.primary
+                                                : Colors.grey.shade800),
+                                    foregroundColor: item.isEquipped
+                                        ? AppTheme.accent
+                                        : Colors.white,
                                     padding:
                                         const EdgeInsets.symmetric(vertical: 0),
                                     minimumSize: const Size(0, 36),
                                   ),
-                                  onPressed: item.isOwned
-                                      ? () async {
-                                          final success = await ref
-                                              .read(shopProvider.notifier)
-                                              .equipItem(item);
-                                          if (success && context.mounted) {
-                                            ScaffoldMessenger.of(context)
-                                                .showSnackBar(SnackBar(
-                                              content:
-                                                  Text('${item.name} equipped'),
-                                              backgroundColor: AppTheme.accent,
-                                            ));
-                                          }
-                                        }
+                                  onPressed: item.isEquipped
+                                      ? null
+                                      : item.isOwned
+                                          ? () async {
+                                              final success = await ref
+                                                  .read(shopProvider.notifier)
+                                                  .equipItem(item);
+                                              if (context.mounted) {
+                                                ScaffoldMessenger.of(context)
+                                                    .showSnackBar(SnackBar(
+                                                  content: Text(success
+                                                      ? '${item.name} equipped'
+                                                      : 'Failed to equip item.'),
+                                                  backgroundColor: success
+                                                      ? AppTheme.accent
+                                                      : AppTheme.danger,
+                                                ));
+                                              }
+                                            }
                                       : () async {
                                           if (!highEnoughLevel) {
                                             ScaffoldMessenger.of(context)
@@ -213,9 +222,14 @@ class InventoryScreen extends ConsumerWidget {
                                                         AppTheme.accent));
                                           }
                                         },
-                                  child: item.isOwned
-                                      ? const Text('Equip',
-                                          style: TextStyle(fontSize: 12))
+                                  child: item.isEquipped
+                                      ? const Text('Equipped',
+                                          style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.bold))
+                                      : item.isOwned
+                                          ? const Text('Equip',
+                                              style: TextStyle(fontSize: 12))
                                       : Row(
                                           mainAxisAlignment:
                                               MainAxisAlignment.center,

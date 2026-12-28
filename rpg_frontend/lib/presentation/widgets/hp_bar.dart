@@ -14,7 +14,8 @@ class HpBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double percentage = maxHp == 0 ? 0 : currentHp / maxHp;
+    final double percentage =
+        maxHp <= 0 ? 0.0 : (currentHp / maxHp).clamp(0.0, 1.0);
     final bool isLow = percentage <= 0.3;
 
     return Column(

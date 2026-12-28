@@ -51,6 +51,7 @@ class InventoryRepository {
       'slot': item.type,
       'itemId': item.id,
     });
+    ref.invalidate(userProvider);
   }
 }
 
@@ -88,9 +89,20 @@ class ShopNotifier extends StateNotifier<AsyncValue<List<ShopItem>>> {
     return success;
   }
 
+  Future<void> refresh() => _loadShop();
+
   Future<bool> equipItem(ShopItem item) async {
     try {
       await _repository.equipItem(item);
+      if (state.value != null) {
+        state = AsyncData(
+          state.value!
+              .map((entry) => entry.type == item.type
+                  ? entry.copyWith(isEquipped: entry.id == item.id)
+                  : entry)
+              .toList(),
+        );
+      }
       return true;
     } catch (e) {
       debugPrint('Failed to equip item: $e');

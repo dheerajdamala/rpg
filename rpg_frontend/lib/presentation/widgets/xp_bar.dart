@@ -14,7 +14,8 @@ class XpBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double percentage = targetXp == 0 ? 0 : currentXp / targetXp;
+    final double percentage =
+        targetXp <= 0 ? 0.0 : (currentXp / targetXp).clamp(0.0, 1.0);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

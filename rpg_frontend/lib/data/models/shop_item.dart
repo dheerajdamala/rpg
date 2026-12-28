@@ -7,6 +7,7 @@ class ShopItem {
   final int requiredLevel;
   final Map<String, int> statBoosts;
   final bool isOwned;
+  final bool isEquipped;
   final String iconUrl;
 
   ShopItem({
@@ -18,6 +19,7 @@ class ShopItem {
     required this.requiredLevel,
     required this.statBoosts,
     this.isOwned = false,
+    this.isEquipped = false,
     this.iconUrl = '',
   });
 
@@ -31,6 +33,7 @@ class ShopItem {
       requiredLevel: json['requiredLevel'] ?? json['unlockLevel'] ?? 1,
       statBoosts: _parseStats(json['statBoosts'] ?? json['statsBonus']),
       isOwned: json['isOwned'] ?? json['owned'] ?? false,
+      isEquipped: json['isEquipped'] ?? false,
       iconUrl: json['iconUrl'] ?? '',
     );
   }
@@ -50,7 +53,7 @@ class ShopItem {
     });
   }
 
-  ShopItem copyWith({bool? isOwned}) {
+  ShopItem copyWith({bool? isOwned, bool? isEquipped}) {
     return ShopItem(
       id: id,
       name: name,
@@ -60,6 +63,7 @@ class ShopItem {
       requiredLevel: requiredLevel,
       statBoosts: statBoosts,
       isOwned: isOwned ?? this.isOwned,
+      isEquipped: isEquipped ?? this.isEquipped,
       iconUrl: iconUrl,
     );
   }

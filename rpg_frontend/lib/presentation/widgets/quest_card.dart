@@ -191,7 +191,7 @@ class QuestCard extends StatelessWidget {
                             size: 14, color: AppTheme.textSecondary),
                         const SizedBox(width: 4),
                         Text(
-                          '${quest.dueDate.difference(DateTime.now()).inHours}h left',
+                          _formatTimeLeft(quest.dueDate),
                           style: const TextStyle(
                               color: AppTheme.textSecondary, fontSize: 12),
                         ),
@@ -206,6 +206,14 @@ class QuestCard extends StatelessWidget {
       ),
     ).animate().fadeIn(duration: 400.ms).slideY(
         begin: 0.1, end: 0, duration: 400.ms, curve: Curves.easeOutQuad);
+  }
+
+  String _formatTimeLeft(DateTime dueDate) {
+    final diff = dueDate.difference(DateTime.now());
+    if (diff.isNegative) return 'Overdue';
+    if (diff.inDays >= 1) return '${diff.inDays}d left';
+    if (diff.inHours >= 1) return '${diff.inHours}h left';
+    return '${diff.inMinutes.clamp(1, 59)}m left';
   }
 
   Widget _buildSwipeBackground({

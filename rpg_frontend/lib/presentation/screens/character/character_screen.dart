@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_3d_controller/flutter_3d_controller.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:rpg_frontend/core/theme/app_theme.dart';
-import 'package:rpg_frontend/presentation/providers/outfit_provider.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import 'package:rpg_frontend/core/theme/app_theme.dart';
+import 'package:rpg_frontend/data/models/shop_item.dart';
+import 'package:rpg_frontend/presentation/providers/inventory_provider.dart';
+import 'package:rpg_frontend/presentation/providers/outfit_provider.dart';
 
 class CharacterScreen extends ConsumerStatefulWidget {
   const CharacterScreen({super.key});
@@ -17,10 +19,128 @@ class _CharacterScreenState extends ConsumerState<CharacterScreen> {
   final Flutter3DController _controller = Flutter3DController();
   final ImagePicker _picker = ImagePicker();
 
-  final String avatarUrl = 'assets/models/avatar.glb';
+  static const String _avatarUrl = 'assets/models/avatar.glb';
 
-  Future<void> _pickImageAndAnalyze() async {
-    // Show loading overlay
+  static const List<({String label, String clip})> _presetAnimations = [
+    (label: 'Idle', clip: 'Rig|idle'),
+    (label: 'Walk', clip: 'Rig|walk'),
+    (label: 'Run', clip: 'Rig|run'),
+    (label: 'Jump', clip: 'Rig|jump'),
+    (label: 'Talk', clip: 'Rig|cycle_talking'),
+    (label: 'Pose', clip: 'Rig|Static_Pose'),
+  ];
+
+  String _activeAnimation = 'Rig|idle';
+  bool _isPlaying = true;
+  bool _initialized = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Kick off the idle animation once the embedded model-viewer finishes loading.
+    Future.delayed(const Duration(milliseconds: 1800), () {
+      if (!mounted || _initialized) return;
+      _initialized = true;
+      _playAnimation('Rig|idle');
+    });
+  }
+
+  void _playAnimation(String clip) {
+    setState(() {
+      _activeAnimation = clip;
+      _isPlaying = true;
+    });
+    _controller.playAnimation(animationName: clip);
+  }
+
+  void _togglePlayback() {
+    setState(() => _isPlaying = !_isPlaying);
+    if (_isPlaying) {
+      _controller.playAnimation(animationName: _activeAnimation);
+    } else {
+      _controller.pauseAnimation();
+    }
+  }
+
+  void _focusFullBody() {
+    _controller.resetCameraTarget();
+    _controller.resetCameraOrbit();
+  }
+
+  void _focusPortrait() {
+    _controller.setCameraTarget(0, 1.45, 0);
+    _controller.setCameraOrbit(12, 82, 1.6);
+  }
+
+  void _focusHeroAngle() {
+    _controller.setCameraTarget(0, 0.95, 0);
+    _controller.setCameraOrbit(-28, 78, 3.0);
+  }
+
+  Future<void> _showImageSourcePicker() async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      backgroundColor: AppTheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('AI Outfit Vision',
+                  style: Theme.of(ctx).textTheme.titleLarge),
+              const SizedBox(height: 8),
+              const Text(
+                'Scan a real outfit to analyze style and boost hero stats.',
+                style: TextStyle(color: AppTheme.textSecondary, fontSize: 13),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+              ListTile(
+                leading: const Icon(LucideIcons.camera, color: AppTheme.accent),
+                title: const Text('Take Photo'),
+                subtitle: const Text('Use camera to capture your outfit'),
+                onTap: () => Navigator.pop(ctx, ImageSource.camera),
+              ),
+              ListTile(
+                leading:
+                    const Icon(LucideIcons.image, color: AppTheme.secondary),
+                title: const Text('Choose from Gallery'),
+                subtitle: const Text('Select an existing photo'),
+                onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (source != null && mounted) {
+      await _pickImageAndAnalyze(source);
+    }
+  }
+
+  Future<void> _pickImageAndAnalyze(ImageSource source) async {
+    XFile? image;
+    try {
+      image = await _picker.pickImage(source: source, imageQuality: 85);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not open picker: $e'),
+            backgroundColor: AppTheme.danger,
+          ),
+        );
+      }
+      return;
+    }
+
+    if (image == null || !mounted) return;
+
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -44,32 +164,30 @@ class _CharacterScreenState extends ConsumerState<CharacterScreen> {
     );
 
     try {
-      final XFile? image = await _picker.pickImage(source: ImageSource.camera);
+      final result = await ref.read(outfitProvider.notifier).analyzeImage(image);
+      if (!mounted) return;
+      Navigator.pop(context);
 
-      if (image == null) {
-        if (mounted) Navigator.pop(context); // Close loading
-        return;
-      }
-
-      final result =
-          await ref.read(outfitProvider.notifier).analyzeImage(image.path);
-
-      if (mounted) {
-        Navigator.pop(context); // Close loading
-
-        if (result != null) {
-          _showAnalysisResult(result);
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-                content: Text('Failed to analyze outfit.'),
-                backgroundColor: AppTheme.danger),
-          );
-        }
+      if (result != null) {
+        _showAnalysisResult(result);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Failed to analyze outfit.'),
+            backgroundColor: AppTheme.danger,
+          ),
+        );
       }
     } catch (e) {
-      if (mounted) Navigator.pop(context);
-      debugPrint('Error picking image: $e');
+      if (mounted) {
+        Navigator.pop(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Outfit analysis failed: $e'),
+            backgroundColor: AppTheme.danger,
+          ),
+        );
+      }
     }
   }
 
@@ -144,61 +262,162 @@ class _CharacterScreenState extends ConsumerState<CharacterScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final shopItems = ref.watch(shopProvider).value ?? const <ShopItem>[];
+    ShopItem? equippedForSlot(String slot) {
+      for (final item in shopItems) {
+        if (item.isEquipped && item.type == slot) return item;
+      }
+      return null;
+    }
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Character Customization'),
+        title: const Text('Hero Avatar'),
         actions: [
           IconButton(
             icon: const Icon(LucideIcons.camera),
             tooltip: 'AI Outfit Vision',
-            onPressed: _pickImageAndAnalyze,
+            onPressed: _showImageSourcePicker,
           ),
         ],
       ),
       body: Column(
         children: [
-          // 3D Avatar Viewer Area
+          // 3D Avatar Studio Viewer Area
           Expanded(
             flex: 3,
             child: Container(
               width: double.infinity,
               decoration: const BoxDecoration(
                 gradient: RadialGradient(
-                  colors: [AppTheme.surfaceVariant, AppTheme.background],
-                  radius: 1.0,
+                  center: Alignment(0, -0.15),
+                  radius: 1.05,
+                  colors: [
+                    Color(0xFF28332B),
+                    Color(0xFF141A16),
+                    AppTheme.background,
+                  ],
                 ),
               ),
               child: Stack(
                 children: [
                   Flutter3DViewer(
                     controller: _controller,
-                    src: avatarUrl,
-                    progressBarColor: AppTheme.primary,
+                    src: _avatarUrl,
+                    progressBarColor: AppTheme.secondary,
                   ),
-                  // Controls Overlay
+                  // Subtle studio badge
                   Positioned(
-                    bottom: 16,
-                    right: 16,
+                    top: 12,
+                    left: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: AppTheme.surface.withValues(alpha: 0.78),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                            color: AppTheme.secondary.withValues(alpha: 0.35)),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.auto_awesome,
+                              size: 13, color: AppTheme.secondary),
+                          SizedBox(width: 6),
+                          Text(
+                            'PBR Studio',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: AppTheme.textPrimary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  // Camera Controls Overlay
+                  Positioned(
+                    bottom: 12,
+                    right: 12,
                     child: Column(
                       children: [
-                        _buildControlButton(LucideIcons.rotateCcw,
-                            () => _controller.resetCameraTarget()),
+                        _buildControlButton(
+                          _isPlaying ? LucideIcons.pause : LucideIcons.play,
+                          _isPlaying ? 'Pause' : 'Play',
+                          _togglePlayback,
+                        ),
                         const SizedBox(height: 8),
-                        _buildControlButton(LucideIcons.zoomIn,
-                            () => _controller.setCameraOrbit(20, 20, 5)),
+                        _buildControlButton(
+                          LucideIcons.user,
+                          'Portrait',
+                          _focusPortrait,
+                        ),
+                        const SizedBox(height: 8),
+                        _buildControlButton(
+                          LucideIcons.compass,
+                          'Hero Angle',
+                          _focusHeroAngle,
+                        ),
+                        const SizedBox(height: 8),
+                        _buildControlButton(
+                          LucideIcons.rotateCcw,
+                          'Reset View',
+                          _focusFullBody,
+                        ),
                       ],
                     ),
-                  )
+                  ),
+                  // Animation Selector Bar
+                  Positioned(
+                    bottom: 12,
+                    left: 12,
+                    right: 68,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: _presetAnimations.map((anim) {
+                          final active = _activeAnimation == anim.clip;
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: ChoiceChip(
+                              label: Text(
+                                anim.label,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: active
+                                      ? Colors.black
+                                      : AppTheme.textPrimary,
+                                ),
+                              ),
+                              selected: active,
+                              selectedColor: AppTheme.secondary,
+                              backgroundColor:
+                                  AppTheme.surface.withValues(alpha: 0.85),
+                              side: BorderSide(
+                                color: active
+                                    ? AppTheme.secondary
+                                    : AppTheme.primary.withValues(alpha: 0.3),
+                              ),
+                              onSelected: (_) => _playAnimation(anim.clip),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
           ),
 
-          // Equipment Grid
+          // Equipment Panel
           Expanded(
             flex: 2,
             child: Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
               decoration: BoxDecoration(
                 color: AppTheme.surface,
                 borderRadius:
@@ -214,19 +433,41 @@ class _CharacterScreenState extends ConsumerState<CharacterScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Equipped Items',
-                      style: Theme.of(context).textTheme.titleLarge),
-                  const SizedBox(height: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('Equipped Gear',
+                          style: Theme.of(context).textTheme.titleLarge),
+                      TextButton.icon(
+                        onPressed: _showImageSourcePicker,
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppTheme.accent,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
+                        ),
+                        icon: const Icon(LucideIcons.shirt, size: 16),
+                        label: const Text(
+                          'Scan Outfit',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
                   Expanded(
                     child: GridView.count(
                       crossAxisCount: 4,
-                      mainAxisSpacing: 16,
-                      crossAxisSpacing: 16,
+                      mainAxisSpacing: 12,
+                      crossAxisSpacing: 12,
                       children: [
-                        _buildEquipSlot('Head', LucideIcons.hardHat),
-                        _buildEquipSlot('Chest', LucideIcons.shirt),
-                        _buildEquipSlot('Legs', LucideIcons.triangle),
-                        _buildEquipSlot('Weapon', LucideIcons.sword),
+                        _buildEquipSlot('Head', LucideIcons.hardHat,
+                            equippedForSlot('head')),
+                        _buildEquipSlot('Chest', LucideIcons.shirt,
+                            equippedForSlot('chest')),
+                        _buildEquipSlot('Feet', LucideIcons.triangle,
+                            equippedForSlot('feet')),
+                        _buildEquipSlot('Weapon', LucideIcons.sword,
+                            equippedForSlot('weapon')),
                       ],
                     ),
                   ),
@@ -236,30 +477,32 @@ class _CharacterScreenState extends ConsumerState<CharacterScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _pickImageAndAnalyze,
-        backgroundColor: AppTheme.accent,
-        icon: const Icon(LucideIcons.shirt, color: Colors.black),
-        label: const Text('Change Outfit',
-            style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
-      ),
     );
   }
 
-  Widget _buildControlButton(IconData icon, VoidCallback onPressed) {
+  Widget _buildControlButton(
+    IconData icon,
+    String tooltip,
+    VoidCallback onPressed,
+  ) {
     return Container(
       decoration: BoxDecoration(
-        color: AppTheme.surface.withValues(alpha: 0.8),
+        color: AppTheme.surface.withValues(alpha: 0.85),
         shape: BoxShape.circle,
+        border: Border.all(color: AppTheme.secondary.withValues(alpha: 0.25)),
       ),
       child: IconButton(
-        icon: Icon(icon, color: Colors.white, size: 20),
+        tooltip: tooltip,
+        constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+        padding: EdgeInsets.zero,
+        icon: Icon(icon, color: AppTheme.textPrimary, size: 18),
         onPressed: onPressed,
       ),
     );
   }
 
-  Widget _buildEquipSlot(String label, IconData icon) {
+  Widget _buildEquipSlot(String label, IconData icon, ShopItem? item) {
+    final hasItem = item != null;
     return Column(
       children: [
         Expanded(
@@ -267,20 +510,33 @@ class _CharacterScreenState extends ConsumerState<CharacterScreen> {
             decoration: BoxDecoration(
               color: AppTheme.surfaceVariant,
               borderRadius: BorderRadius.circular(12),
-              border:
-                  Border.all(color: AppTheme.primary.withValues(alpha: 0.3)),
+              border: Border.all(
+                color: hasItem
+                    ? AppTheme.accent
+                    : AppTheme.primary.withValues(alpha: 0.3),
+                width: hasItem ? 1.8 : 1.0,
+              ),
             ),
             child: Center(
-              child: Icon(icon, color: AppTheme.textSecondary, size: 28),
+              child: Icon(
+                icon,
+                color: hasItem ? AppTheme.accent : AppTheme.textSecondary,
+                size: 26,
+              ),
             ),
           ),
         ),
         const SizedBox(height: 4),
-        Text(label,
-            style: const TextStyle(
-                fontSize: 10,
-                color: AppTheme.textSecondary,
-                fontWeight: FontWeight.bold)),
+        Text(
+          hasItem ? item.name : label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 10,
+            color: hasItem ? AppTheme.accent : AppTheme.textSecondary,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
       ],
     );
   }

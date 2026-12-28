@@ -75,16 +75,20 @@ const getShop = async (req, res, next) => {
     const user = await ensureUserProfile({ uid, email: req.user.email });
     const userLevel = user.level || 1;
 
-    // Filter items user can afford/unlock, mark owned
+    // Filter items user can afford/unlock, mark owned & equipped
     const ownedSnap = await db.collection('inventory').doc(uid).collection('items').get();
-    const ownedIds = new Set(ownedSnap.docs.map(d => d.id));
+    const ownedMap = new Map(ownedSnap.docs.map(d => [d.id, d.data()]));
 
-    const catalogItems = Object.values(SHOP_CATALOG).map(item => ({
-      ...item,
-      owned: ownedIds.has(item.id),
-      affordable: user.gold >= item.price,
-      locked: userLevel < item.unlockLevel,
-    }));
+    const catalogItems = Object.values(SHOP_CATALOG).map(item => {
+      const ownedData = ownedMap.get(item.id);
+      return {
+        ...item,
+        owned: Boolean(ownedData),
+        isEquipped: Boolean(ownedData?.isEquipped),
+        affordable: user.gold >= item.price,
+        locked: userLevel < item.unlockLevel,
+      };
+    });
 
     res.json({ items: catalogItems, userGold: user.gold });
   } catch (error) {
