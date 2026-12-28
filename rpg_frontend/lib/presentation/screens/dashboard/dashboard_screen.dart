@@ -150,12 +150,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             height: 78,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: AppTheme.surface.withValues(alpha: 0.85),
+                              color: Colors.black,
                               border: Border.all(
                                   color: AppTheme.secondary, width: 2),
                             ),
-                            child: const Icon(LucideIcons.user,
-                                size: 38, color: AppTheme.secondary),
+                            child: ClipOval(
+                              child: Image.asset(
+                                'assets/images/rpg_logo.png',
+                                fit: BoxFit.cover,
+                              ),
+                            ),
                           ),
                           const SizedBox(width: 16),
                           Expanded(
