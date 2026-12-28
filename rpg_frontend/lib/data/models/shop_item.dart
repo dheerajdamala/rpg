@@ -4,6 +4,7 @@ class ShopItem {
   final String description;
   final String type; // head, chest, legs, feet, weapon
   final String rarity; // common, uncommon, rare, epic, legendary
+  final String modelPart; // KayKit GLB mesh node name to toggle when equipped
   final int cost;
   final int requiredLevel;
   final Map<String, int> statBoosts;
@@ -17,6 +18,7 @@ class ShopItem {
     required this.description,
     required this.type,
     this.rarity = 'common',
+    this.modelPart = '',
     required this.cost,
     required this.requiredLevel,
     required this.statBoosts,
@@ -32,6 +34,7 @@ class ShopItem {
       description: json['description'] ?? '',
       type: json['slot'] ?? json['type'] ?? 'misc',
       rarity: json['rarity'] ?? 'common',
+      modelPart: (json['modelPart'] as String?) ?? '',
       cost: json['cost'] ?? json['price'] ?? 0,
       requiredLevel: json['requiredLevel'] ?? json['unlockLevel'] ?? 1,
       statBoosts: _parseStats(json['statBoosts'] ?? json['statsBonus']),
@@ -63,6 +66,7 @@ class ShopItem {
       description: description,
       type: type,
       rarity: rarity,
+      modelPart: modelPart,
       cost: cost,
       requiredLevel: requiredLevel,
       statBoosts: statBoosts,

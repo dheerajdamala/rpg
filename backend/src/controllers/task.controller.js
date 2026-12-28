@@ -4,6 +4,7 @@ const { logger } = require('../config/logger');
 const {
   calculateXP, calculateGold, getStatGains,
   getLevelFromXP, xpForLevel, totalXpForLevel,
+  assessDifficulty, HP_RECOVERY_BY_DIFFICULTY,
 } = require('../services/xpService');
 const {
   getMissedHpPenalty, applyHpChange, isDefeated, HP_RECOVERY, getMaxHp,
@@ -65,8 +66,8 @@ const createTask = async (req, res, next) => {
       recurringPattern = null, isWeeklyBoss = false,
     } = req.body;
 
-    if (!title) {
-      return res.status(400).json({ error: 'Task title is required.' });
+    if (!title || String(title).trim().length < 3) {
+      return res.status(400).json({ error: 'Quest title must be at least 3 characters.' });
     }
 
     const validCategories = ['fitness', 'study', 'social', 'creative', 'chore'];
@@ -79,19 +80,25 @@ const createTask = async (req, res, next) => {
       return res.status(400).json({ error: `Invalid difficulty. Use: ${validDifficulties.join(', ')}` });
     }
 
+    const assessment = assessDifficulty(title, description, difficulty);
+    const verifiedDifficulty = assessment.difficulty;
+
     const user = await ensureUserProfile({ uid, email: req.user.email });
-    const xpReward = calculateXP(difficulty, category, user.streakDays || 0);
-    const goldReward = calculateGold(difficulty);
-    const hpPenalty = getMissedHpPenalty(difficulty);
+    const xpReward = calculateXP(verifiedDifficulty, category, user.streakDays || 0);
+    const goldReward = calculateGold(verifiedDifficulty);
+    const hpPenalty = getMissedHpPenalty(verifiedDifficulty);
 
     const taskId = uuidv4();
     const task = {
       id: taskId,
       userId: uid,
-      title,
-      description,
+      title: String(title).trim(),
+      description: String(description || '').trim(),
       category,
-      difficulty,
+      difficulty: verifiedDifficulty,
+      requestedDifficulty: difficulty,
+      difficultyAdjusted: assessment.wasAdjusted,
+      difficultyNote: assessment.reason,
       xpReward,
       goldReward,
       hpPenalty,
@@ -110,8 +117,13 @@ const createTask = async (req, res, next) => {
     };
 
     await db.collection('tasks').doc(taskId).set(task);
-    logger.info(`Quest created: "${title}" [${difficulty}/${category}] for ${uid}`);
-    res.status(201).json({ message: 'Quest created!', task });
+    logger.info(`Quest created: "${title}" [${verifiedDifficulty}/${category}${assessment.wasAdjusted ? ` (from ${difficulty})` : ''}] for ${uid}`);
+    res.status(201).json({
+      message: assessment.wasAdjusted
+        ? `Quest created (${verifiedDifficulty}): ${assessment.reason}`
+        : 'Quest created!',
+      task,
+    });
   } catch (error) {
     next(error);
   }
@@ -139,6 +151,15 @@ const completeTask = async (req, res, next) => {
       return res.status(409).json({ error: 'Quest already resolved.' });
     }
 
+    // Anti-farm cooldown: prevent instant create → complete spam
+    const createdAtMs = Date.parse(task.createdAt || '');
+    if (Number.isFinite(createdAtMs) && Date.now() - createdAtMs < 15000) {
+      const waitSec = Math.ceil((15000 - (Date.now() - createdAtMs)) / 1000);
+      return res.status(429).json({
+        error: `Wait ${waitSec}s after creating a quest before completing it.`,
+      });
+    }
+
     const userRef = db.collection('users').doc(uid);
     const user = await ensureUserProfile({ uid, email: req.user.email });
 
@@ -148,9 +169,17 @@ const completeTask = async (req, res, next) => {
     const milestoneBonusHp = streakResult.hitMilestone;
     const streakBroken = false; // streak only breaks on fail/midnight job
 
+    // Diminishing returns after 10 quests/day to prevent XP/Gold farming
+    const todayStr = new Date().toISOString().split('T')[0];
+    const dailyCount = user.dailyCompletedDate === todayStr
+      ? (user.dailyCompletedCount || 0)
+      : 0;
+    const diminishingReturns = dailyCount >= 10;
+    const rewardMult = diminishingReturns ? 0.5 : 1.0;
+
     // XP calculation
-    const xpEarned = calculateXP(task.difficulty, task.category, newStreak);
-    const goldEarned = calculateGold(task.difficulty);
+    const xpEarned = Math.max(5, Math.round(calculateXP(task.difficulty, task.category, newStreak) * rewardMult));
+    const goldEarned = Math.max(2, Math.round(calculateGold(task.difficulty) * rewardMult));
     const statGains = getStatGains(task.category);
 
     const newTotalXp = (user.totalXp || 0) + xpEarned;
@@ -159,9 +188,9 @@ const completeTask = async (req, res, next) => {
     const leveledUp = newLevel > oldLevel;
     const xpIntoLevel = Math.max(0, newTotalXp - totalXpForLevel(newLevel));
 
-    // HP recovery
+    // Rebalanced HP recovery (easy quests no longer grant free HP)
     const newMaxHp = getMaxHp(newLevel);
-    let hpChange = HP_RECOVERY.task_complete;
+    let hpChange = HP_RECOVERY_BY_DIFFICULTY[task.difficulty] ?? 0;
     if (milestoneBonusHp) hpChange += HP_RECOVERY.streak_milestone;
     const newHp = applyHpChange(user.hp || 100, hpChange, newLevel);
 
@@ -209,10 +238,16 @@ const completeTask = async (req, res, next) => {
           const nextBossHp = Math.max(0, currentBossHp - rawDmg);
           bossDefeated = nextBossHp === 0;
           const prevParticipantDmg = Number(boss.participants?.[uid] || 0);
-          await bossRef.update({
+          const bossUpdate = {
             currentHp: nextBossHp,
             [`participants.${uid}`]: prevParticipantDmg + rawDmg,
-          });
+          };
+          if (bossDefeated) {
+            bossUpdate.resolved = true;
+            bossUpdate.bossDefeated = true;
+            bossUpdate.resolvedAt = new Date().toISOString();
+          }
+          await bossRef.update(bossUpdate);
           try {
             await rtdb.ref(`boss_events/${bossId}/hp`).set(nextBossHp);
           } catch (_) {}
@@ -237,18 +272,21 @@ const completeTask = async (req, res, next) => {
       level: newLevel,
       hp: newHp,
       maxHp: newMaxHp,
-      gold: admin.firestore.FieldValue.increment(goldEarned),
+      gold: admin.firestore.FieldValue.increment(goldEarned + (bossDefeated ? 150 : 0)),
       weeklyXp: newWeeklyXp,
       weeklyXpKey: weekKey,
+      dailyCompletedCount: dailyCount + 1,
+      dailyCompletedDate: todayStr,
       streakDays: newStreak,
       longestStreak: Math.max(user.longestStreak || 0, newStreak),
       // Keep lastActiveDate in YYYY-MM-DD format matching streakService.js
-      lastActiveDate: new Date().toISOString().split('T')[0],
+      lastActiveDate: todayStr,
       stats: newStats,
     };
 
-    if (newRewards.length > 0) {
-      userUpdates.achievements = admin.firestore.FieldValue.arrayUnion(...newRewards);
+    if (newRewards.length > 0 || bossDefeated) {
+      const ach = [...newRewards, ...(bossDefeated ? [`boss_slayer_${weekKey}`] : [])];
+      userUpdates.achievements = admin.firestore.FieldValue.arrayUnion(...ach);
     }
 
     batch.update(userRef, userUpdates);
@@ -274,9 +312,13 @@ const completeTask = async (req, res, next) => {
     logger.info(`Quest completed: ${id} by ${uid} | +${xpEarned} XP | Level ${newLevel} | Boss dmg ${bossDamage}`);
 
     res.json({
-      message: '⚔️ Quest complete! XP earned!',
+      message: diminishingReturns
+        ? 'Quest complete! (Daily soft cap: 50% XP/Gold)'
+        : 'Quest complete! XP earned!',
       xpEarned,
       goldEarned,
+      hpChange,
+      diminishingReturns,
       newLevel,
       leveledUp,
       newHp,
@@ -478,9 +520,11 @@ const generateWeeklyBoss = async (req, res, next) => {
       description: boss.desc,
       hp: bossHp,
       currentHp: bossHp,
+      resolved: false,
+      bossDefeated: false,
       week: parseInt(week),
       year: parseInt(year),
-      reward: { xp: 1000, gold: 500, item: 'inv_sword_fire' },
+      reward: { xp: 1000, gold: 500, item: 'sword_fire' },
       participants: {},
       endsAt: endsAt.toISOString(),
       createdBy: uid,

@@ -1,9 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rpg_frontend/data/models/user.dart';
+import 'package:rpg_frontend/presentation/providers/auth_provider.dart';
 import 'package:rpg_frontend/services/api_client.dart';
 import 'package:rpg_frontend/services/cache_store.dart';
-import 'package:rpg_frontend/presentation/providers/auth_provider.dart';
 
 class UserRepository {
   final Ref ref;
@@ -28,20 +28,29 @@ class UserRepository {
       rethrow;
     }
   }
+
+  Future<void> updateProfile({
+    String? name,
+    String? rpgClass,
+    String? avatarUrl,
+  }) async {
+    final dio = ref.read(apiClientProvider);
+    final payload = <String, dynamic>{
+      if (name != null) 'name': name,
+      if (rpgClass != null) 'class': rpgClass,
+      if (avatarUrl != null) 'avatarUrl': avatarUrl,
+    };
+    await dio.patch('/users/me', data: payload);
+    ref.invalidate(userProvider);
+  }
 }
 
 final userRepositoryProvider = Provider<UserRepository>((ref) {
   return UserRepository(ref);
 });
 
-// Provides the current user state to the UI.
-// Listens to auth state: if logged out, returns null. If logged in, fetches profile.
 final userProvider = FutureProvider<User?>((ref) async {
   final authState = ref.watch(authStateChangesProvider);
-
-  if (authState.value == null) {
-    return null;
-  }
-
+  if (authState.value == null) return null;
   return ref.read(userRepositoryProvider).fetchProfile();
 });

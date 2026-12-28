@@ -216,6 +216,9 @@ const uploadOutfit = async (req, res, next) => {
     if (!imageBase64) {
       return res.status(400).json({ error: 'imageBase64 is required.' });
     }
+    if (String(imageBase64).length > 8 * 1024 * 1024) {
+      return res.status(413).json({ error: 'Image is too large. Please retake with lower resolution.' });
+    }
 
     const AI_URL = process.env.AI_SERVICE_URL || 'http://localhost:8001';
 

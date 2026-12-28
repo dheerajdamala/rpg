@@ -24,10 +24,10 @@ class _QuestsScreenState extends ConsumerState<QuestsScreen> {
   ];
   static const _difficulties = ['easy', 'medium', 'hard', 'epic'];
   static const _diffPreview = {
-    'easy': '50 XP • 10g • -5 HP',
-    'medium': '150 XP • 25g • -15 HP',
-    'hard': '300 XP • 50g • -25 HP',
-    'epic': '600 XP • 100g • -40 HP',
+    'easy': '50 XP · 10g · 0 HP · -5 on fail',
+    'medium': '150 XP · 25g · +3 HP · -15 on fail',
+    'hard': '300 XP · 50g · +6 HP · -25 on fail',
+    'epic': '600 XP · 100g · +10 HP · -40 on fail',
   };
 
   String _selectedFilter = 'all';
@@ -37,10 +37,7 @@ class _QuestsScreenState extends ConsumerState<QuestsScreen> {
     if (!mounted) return;
     if (!res.success) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not complete quest.'),
-          backgroundColor: AppTheme.danger,
-        ),
+        SnackBar(content: Text(res.errorMessage ?? 'Could not complete quest.')),
       );
       return;
     }
@@ -48,37 +45,15 @@ class _QuestsScreenState extends ConsumerState<QuestsScreen> {
     final parts = <String>[
       '+${res.xpEarned} XP',
       if (res.goldEarned > 0) '+${res.goldEarned}g',
+      if (res.hpChange > 0) '+${res.hpChange} HP',
       if (res.bossDamage > 0)
-        res.bossDefeated
-            ? 'BOSS SLAIN!'
-            : 'Boss -${res.bossDamage} HP',
-      if (res.leveledUp) 'LEVEL UP → ${res.newLevel}!',
+        res.bossDefeated ? 'Boss defeated!' : 'Boss -${res.bossDamage} HP',
+      if (res.leveledUp) 'Level ${res.newLevel}!',
+      if (res.diminishingReturns) '50% daily cap',
     ];
 
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            Icon(
-              res.leveledUp ? LucideIcons.trophy : LucideIcons.check,
-              color: Colors.black,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                parts.join(' • '),
-                style: const TextStyle(
-                  color: Colors.black,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
-        ),
-        backgroundColor: res.leveledUp ? AppTheme.secondary : AppTheme.accent,
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 3),
-      ),
+      SnackBar(content: Text(parts.join('  ·  '))),
     );
   }
 
@@ -87,19 +62,9 @@ class _QuestsScreenState extends ConsumerState<QuestsScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Row(
-          children: [
-            Icon(ok ? LucideIcons.skull : LucideIcons.alertTriangle,
-                color: Colors.white),
-            const SizedBox(width: 8),
-            Text(ok
-                ? '-${quest.hpPenalty} HP Lost!'
-                : 'Could not update quest.'),
-          ],
-        ),
-        backgroundColor: AppTheme.danger,
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 2),
+        content: Text(ok
+            ? 'Quest failed (-${quest.hpPenalty} HP).'
+            : 'Could not update quest.'),
       ),
     );
   }
@@ -110,7 +75,6 @@ class _QuestsScreenState extends ConsumerState<QuestsScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(ok ? 'Quest abandoned.' : 'Could not delete quest.'),
-        backgroundColor: ok ? AppTheme.surfaceVariant : AppTheme.danger,
       ),
     );
   }
@@ -121,133 +85,126 @@ class _QuestsScreenState extends ConsumerState<QuestsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title:
-            Text('Quest Board', style: Theme.of(context).textTheme.titleLarge),
+        title: const Text('Quests'),
         actions: [
           IconButton(
-            icon: const Icon(LucideIcons.wand2, color: AppTheme.primary),
+            icon: const Icon(LucideIcons.wand2, size: 20),
             tooltip: 'AI Suggestions',
             onPressed: () => _showSuggestions(context),
           ),
         ],
       ),
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            colors: [Color(0xFF070806), Color(0xFF17120C)],
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-          ),
-        ),
-        child: Column(
-          children: [
-            SingleChildScrollView(
+      body: Column(
+        children: [
+          SizedBox(
+            height: 46,
+            child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-              child: Row(
-                children: ['all', ..._categories].map((cat) {
-                  final active = _selectedFilter == cat;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(
-                        cat[0].toUpperCase() + cat.substring(1),
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: active ? Colors.black : AppTheme.textPrimary,
-                        ),
-                      ),
-                      selected: active,
-                      selectedColor: AppTheme.secondary,
-                      backgroundColor: AppTheme.surfaceVariant,
-                      onSelected: (_) => setState(() => _selectedFilter = cat),
-                    ),
-                  );
-                }).toList(),
-              ),
-            ),
-            Expanded(
-              child: questsAsync.when(
-                loading: () =>
-                    const Center(child: CircularProgressIndicator()),
-                error: (err, stack) => Center(
-                  child: _RetryMessage(
-                    message: friendlyError(err),
-                    onRetry: () => ref.invalidate(questsProvider),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              itemCount: _categories.length + 1,
+              separatorBuilder: (_, __) => const SizedBox(width: 6),
+              itemBuilder: (_, i) {
+                final cat = i == 0 ? 'all' : _categories[i - 1];
+                final active = _selectedFilter == cat;
+                return ChoiceChip(
+                  label: Text(
+                    cat[0].toUpperCase() + cat.substring(1),
+                    style: const TextStyle(fontSize: 12),
                   ),
+                  selected: active,
+                  visualDensity: VisualDensity.compact,
+                  onSelected: (_) => setState(() => _selectedFilter = cat),
+                );
+              },
+            ),
+          ),
+          Expanded(
+            child: questsAsync.when(
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (err, _) => Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(friendlyError(err)),
+                    const SizedBox(height: 10),
+                    OutlinedButton(
+                      onPressed: () => ref.invalidate(questsProvider),
+                      child: const Text('Retry'),
+                    ),
+                  ],
                 ),
-                data: (quests) {
-                  final filtered = _selectedFilter == 'all'
-                      ? quests
-                      : quests
-                          .where((q) => q.category == _selectedFilter)
-                          .toList();
-                  if (filtered.isEmpty) {
-                    return RefreshIndicator(
-                      color: AppTheme.secondary,
-                      onRefresh: () =>
-                          ref.read(questsProvider.notifier).refresh(),
-                      child: ListView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        children: [
-                          SizedBox(
-                            height: MediaQuery.of(context).size.height * 0.55,
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const Icon(LucideIcons.checkCircle,
-                                    size: 64, color: AppTheme.textSecondary),
-                                const SizedBox(height: 16),
-                                Text(
-                                  quests.isEmpty
-                                      ? 'All Quests Completed!'
-                                      : 'No $_selectedFilter quests right now.',
-                                  style: Theme.of(context).textTheme.titleLarge,
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  'Tap + New Quest or try AI Suggestions.',
-                                  style:
-                                      Theme.of(context).textTheme.bodyMedium,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  }
+              ),
+              data: (quests) {
+                final filtered = _selectedFilter == 'all'
+                    ? quests
+                    : quests
+                        .where((q) => q.category == _selectedFilter)
+                        .toList();
+                if (filtered.isEmpty) {
                   return RefreshIndicator(
-                    color: AppTheme.secondary,
+                    color: AppTheme.primary,
                     onRefresh: () =>
                         ref.read(questsProvider.notifier).refresh(),
-                    child: ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 90),
-                      itemCount: filtered.length,
-                      itemBuilder: (context, index) {
-                        final quest = filtered[index];
-                        return QuestCard(
-                          quest: quest,
-                          onComplete: () => _handleComplete(quest),
-                          onFail: () => _handleFail(quest),
-                          onDelete: () => _handleDelete(quest),
-                        );
-                      },
+                    child: ListView(
+                      children: [
+                        SizedBox(
+                          height: MediaQuery.of(context).size.height * 0.5,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(LucideIcons.checkCircle2,
+                                  size: 48, color: AppTheme.textMuted),
+                              const SizedBox(height: 12),
+                              Text(
+                                quests.isEmpty
+                                    ? 'No active quests'
+                                    : 'No $_selectedFilter quests',
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              const Text(
+                                'Tap + to add a quest or try AI suggestions.',
+                                style: TextStyle(
+                                    color: AppTheme.textSecondary,
+                                    fontSize: 13),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   );
-                },
-              ),
+                }
+                return RefreshIndicator(
+                  color: AppTheme.primary,
+                  onRefresh: () => ref.read(questsProvider.notifier).refresh(),
+                  child: ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 92),
+                    itemCount: filtered.length,
+                    itemBuilder: (_, index) {
+                      final quest = filtered[index];
+                      return QuestCard(
+                        quest: quest,
+                        onComplete: () => _handleComplete(quest),
+                        onFail: () => _handleFail(quest),
+                        onDelete: () => _handleDelete(quest),
+                      );
+                    },
+                  ),
+                );
+              },
             ),
-          ],
-        ),
+          ),
+        ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: FloatingActionButton(
         onPressed: () => _showQuestSheet(context),
         backgroundColor: AppTheme.primary,
-        icon: const Icon(LucideIcons.plus, color: Colors.white),
-        label: const Text('New Quest',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        foregroundColor: const Color(0xFF141108),
+        child: const Icon(LucideIcons.plus),
       ),
     );
   }
@@ -264,27 +221,34 @@ class _QuestsScreenState extends ConsumerState<QuestsScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: AppTheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        side: BorderSide(color: AppTheme.border),
+      ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) => Padding(
           padding: EdgeInsets.fromLTRB(
-            16,
-            16,
-            16,
-            MediaQuery.of(ctx).viewInsets.bottom + 16,
+            20,
+            20,
+            20,
+            MediaQuery.of(ctx).viewInsets.bottom + 24,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(seed == null ? 'New Quest' : 'Add Suggestion',
                   style: Theme.of(ctx).textTheme.titleLarge),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
               TextField(
                 controller: title,
                 decoration: const InputDecoration(labelText: 'Title'),
               ),
+              const SizedBox(height: 10),
               TextField(
                 controller: description,
-                decoration: const InputDecoration(labelText: 'Description'),
+                decoration: const InputDecoration(
+                    labelText: 'Details / duration (optional)'),
               ),
               const SizedBox(height: 12),
               Row(
@@ -302,7 +266,7 @@ class _QuestsScreenState extends ConsumerState<QuestsScreen> {
                       decoration: const InputDecoration(labelText: 'Category'),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: DropdownButtonFormField<String>(
                       initialValue: difficulty,
@@ -321,33 +285,57 @@ class _QuestsScreenState extends ConsumerState<QuestsScreen> {
               ),
               const SizedBox(height: 10),
               Text(
-                'Base reward: ${_diffPreview[difficulty] ?? ''}',
+                _diffPreview[difficulty] ?? '',
                 style: const TextStyle(
                   fontSize: 12,
-                  color: AppTheme.secondary,
-                  fontWeight: FontWeight.bold,
+                  color: AppTheme.primary,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 4),
+              const Text(
+                'Fair play: server verifies effort tier. 15s cooldown & 10 quests/day full-reward cap.',
+                style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
+              ),
+              const SizedBox(height: 16),
               SizedBox(
                 width: double.infinity,
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.primary),
-                  icon: const Icon(LucideIcons.plus, color: Colors.white),
-                  label: const Text('Save Quest',
-                      style: TextStyle(
-                          color: Colors.white, fontWeight: FontWeight.bold)),
+                height: 46,
+                child: ElevatedButton(
                   onPressed: () async {
-                    if (title.text.trim().isEmpty) return;
-                    await ref.read(questsProvider.notifier).createQuest(
-                          title: title.text.trim(),
-                          description: description.text.trim(),
-                          category: category,
-                          difficulty: difficulty,
+                    if (title.text.trim().length < 3) {
+                      ScaffoldMessenger.of(ctx).showSnackBar(
+                        const SnackBar(
+                          content:
+                              Text('Title must be at least 3 characters.'),
+                        ),
+                      );
+                      return;
+                    }
+                    final messenger = ScaffoldMessenger.of(context);
+                    try {
+                      final res =
+                          await ref.read(questsProvider.notifier).createQuest(
+                                title: title.text.trim(),
+                                description: description.text.trim(),
+                                category: category,
+                                difficulty: difficulty,
+                              );
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      if (res.difficultyAdjusted) {
+                        messenger.showSnackBar(
+                          SnackBar(content: Text(res.message)),
                         );
-                    if (ctx.mounted) Navigator.pop(ctx);
+                      }
+                    } catch (e) {
+                      if (ctx.mounted) {
+                        ScaffoldMessenger.of(ctx).showSnackBar(
+                          SnackBar(content: Text(friendlyError(e))),
+                        );
+                      }
+                    }
                   },
+                  child: const Text('Save Quest'),
                 ),
               ),
             ],
@@ -374,16 +362,20 @@ class _QuestsScreenState extends ConsumerState<QuestsScreen> {
       showModalBottomSheet(
         context: context,
         backgroundColor: AppTheme.surface,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          side: BorderSide(color: AppTheme.border),
+        ),
         builder: (ctx) => ListView(
           padding: const EdgeInsets.all(16),
           children: [
             Text('AI Suggestions', style: Theme.of(ctx).textTheme.titleLarge),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             ...suggestions.map(
               (quest) => ListTile(
                 title: Text(quest.title),
-                subtitle: Text('${quest.category} • ${quest.difficulty}'),
-                trailing: const Icon(LucideIcons.plus, color: AppTheme.accent),
+                subtitle: Text('${quest.category} · ${quest.difficulty}'),
+                trailing: const Icon(LucideIcons.plus, color: AppTheme.primary),
                 onTap: () {
                   Navigator.pop(ctx);
                   _showQuestSheet(context, seed: quest);
@@ -397,32 +389,9 @@ class _QuestsScreenState extends ConsumerState<QuestsScreen> {
       if (context.mounted) {
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('AI suggestions failed: ${friendlyError(e)}')),
+          SnackBar(content: Text('Suggestions failed: ${friendlyError(e)}')),
         );
       }
     }
-  }
-}
-
-class _RetryMessage extends StatelessWidget {
-  final String message;
-  final VoidCallback onRetry;
-
-  const _RetryMessage({required this.message, required this.onRetry});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(message, textAlign: TextAlign.center),
-        const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: onRetry,
-          icon: const Icon(LucideIcons.refreshCw),
-          label: const Text('Retry'),
-        ),
-      ],
-    );
   }
 }

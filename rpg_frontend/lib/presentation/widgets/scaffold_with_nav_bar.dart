@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons/lucide_icons.dart';
 import 'package:rpg_frontend/core/theme/app_theme.dart';
 
 class ScaffoldWithNavBar extends StatelessWidget {
@@ -14,45 +15,42 @@ class ScaffoldWithNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       body: navigationShell,
-      bottomNavigationBar: NavigationBar(
-        height: 72,
-        backgroundColor: AppTheme.surface,
-        indicatorColor: AppTheme.secondary,
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        selectedIndex: navigationShell.currentIndex,
-        onDestinationSelected: (index) {
-          navigationShell.goBranch(
-            index,
-            initialLocation: index == navigationShell.currentIndex,
-          );
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.dashboard_outlined),
-            selectedIcon: Icon(Icons.dashboard),
-            label: 'Home',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.assignment_outlined),
-            selectedIcon: Icon(Icons.assignment),
-            label: 'Quests',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: 'Avatar',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.backpack_outlined),
-            selectedIcon: Icon(Icons.backpack),
-            label: 'Shop',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.emoji_events_outlined),
-            selectedIcon: Icon(Icons.emoji_events),
-            label: 'Arena',
-          ),
-        ],
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: AppTheme.border, width: 1)),
+        ),
+        child: NavigationBar(
+          height: 68,
+          selectedIndex: navigationShell.currentIndex,
+          onDestinationSelected: (index) {
+            navigationShell.goBranch(
+              index,
+              initialLocation: index == navigationShell.currentIndex,
+            );
+          },
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(LucideIcons.home),
+              label: 'Home',
+            ),
+            NavigationDestination(
+              icon: Icon(LucideIcons.checkSquare),
+              label: 'Quests',
+            ),
+            NavigationDestination(
+              icon: Icon(LucideIcons.shield),
+              label: 'Hero',
+            ),
+            NavigationDestination(
+              icon: Icon(LucideIcons.shoppingBag),
+              label: 'Armory',
+            ),
+            NavigationDestination(
+              icon: Icon(LucideIcons.trophy),
+              label: 'Arena',
+            ),
+          ],
+        ),
       ),
     );
   }

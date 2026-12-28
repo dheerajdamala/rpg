@@ -1,12 +1,12 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
-import 'package:rpg_frontend/core/theme/app_theme.dart';
 import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:rpg_frontend/core/theme/app_theme.dart';
 
 class StatOrb extends StatelessWidget {
   final String label;
   final int value;
-  final double percentage; // 0.0 to 1.0 (relative to max stat)
+  final double percentage;
 
   const StatOrb({
     super.key,
@@ -20,94 +20,84 @@ class StatOrb extends StatelessWidget {
     return Column(
       children: [
         SizedBox(
-          height: 64,
-          width: 64,
+          height: 58,
+          width: 58,
           child: Stack(
             alignment: Alignment.center,
             children: [
-              // Background Track
               Container(
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: AppTheme.surfaceVariant,
-                  border: Border.all(color: Colors.black26, width: 2),
+                  color: AppTheme.surface,
+                  border: Border.all(color: AppTheme.border, width: 1),
                 ),
               ),
-
-              // Progress Arc
               TweenAnimationBuilder<double>(
                 tween: Tween(begin: 0.0, end: percentage.clamp(0.0, 1.0)),
-                duration: const Duration(milliseconds: 1200),
+                duration: const Duration(milliseconds: 700),
                 curve: Curves.easeOutCubic,
-                builder: (context, val, child) {
-                  return CustomPaint(
-                    size: const Size(64, 64),
-                    painter: _OrbPainter(val),
-                  );
-                },
+                builder: (context, val, _) => CustomPaint(
+                  size: const Size(58, 58),
+                  painter: _ArcPainter(val),
+                ),
               ),
-
-              // Value Text
               Text(
                 value.toString(),
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    shadows: [
-                      const Shadow(
-                          color: Colors.black,
-                          blurRadius: 4,
-                          offset: Offset(1, 1))
-                    ]),
-              ).animate().fadeIn(duration: 800.ms).scale(),
+                style: const TextStyle(
+                  color: AppTheme.textPrimary,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ],
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         Text(
           label,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: AppTheme.textSecondary,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1.2,
-              ),
+          style: const TextStyle(
+            color: AppTheme.textSecondary,
+            fontSize: 10,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1.0,
+          ),
         ),
       ],
     );
   }
 }
 
-class _OrbPainter extends CustomPainter {
+class _ArcPainter extends CustomPainter {
   final double percentage;
-
-  _OrbPainter(this.percentage);
+  _ArcPainter(this.percentage);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final Paint paint = Paint()
-      ..shader = const SweepGradient(
-        colors: [AppTheme.accent, Color(0xFF00BFFF)],
-        startAngle: -pi / 2,
-        endAngle: 3 * pi / 2,
-      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height))
+    final track = Paint()
+      ..color = AppTheme.border
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 6
+      ..strokeWidth = 3.5;
+
+    final fg = Paint()
+      ..color = AppTheme.accent
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.5
       ..strokeCap = StrokeCap.round;
 
     final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.width / 2 - 3; // Subtract half stroke width
+    final radius = size.width / 2 - 2;
 
-    // Draw from top (-pi / 2)
+    canvas.drawCircle(center, radius, track);
     canvas.drawArc(
       Rect.fromCircle(center: center, radius: radius),
       -pi / 2,
       2 * pi * percentage,
       false,
-      paint,
+      fg,
     );
   }
 
   @override
-  bool shouldRepaint(covariant _OrbPainter oldDelegate) {
-    return oldDelegate.percentage != percentage;
-  }
+  bool shouldRepaint(covariant _ArcPainter oldDelegate) =>
+      oldDelegate.percentage != percentage;
 }

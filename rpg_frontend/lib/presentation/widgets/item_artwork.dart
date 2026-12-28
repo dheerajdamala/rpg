@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:rpg_frontend/core/theme/app_theme.dart';
 
-/// Resolves bundled local dark-fantasy item artwork for known RPG item IDs.
+/// Displays bundled painterly RPG artwork for flagship items, or a clean
+/// styled emblem tile for expanded catalog items.
 class ItemArtwork extends StatelessWidget {
   final String itemId;
   final String fallbackUrl;
@@ -35,20 +37,39 @@ class ItemArtwork extends StatelessWidget {
       return Image.asset(
         'assets/items/$itemId.png',
         fit: fit,
-        errorBuilder: (_, __, ___) => _fallback(),
+        errorBuilder: (_, __, ___) => _emblem(),
       );
     }
-    if (fallbackUrl.isNotEmpty) {
-      return Image.network(
-        fallbackUrl,
-        fit: fit,
-        errorBuilder: (_, __, ___) => _fallback(),
-      );
-    }
-    return _fallback();
+    return _emblem();
   }
 
-  Widget _fallback() => Center(
-        child: Icon(fallbackIcon, size: 42, color: accentColor),
-      );
+  Widget _emblem() {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceVariant,
+        gradient: RadialGradient(
+          colors: [
+            accentColor.withValues(alpha: 0.22),
+            const Color(0xFF0E0E13),
+          ],
+          radius: 0.85,
+        ),
+      ),
+      child: Center(
+        child: Container(
+          width: 54,
+          height: 54,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: AppTheme.background.withValues(alpha: 0.72),
+            border: Border.all(
+              color: accentColor.withValues(alpha: 0.5),
+              width: 1.4,
+            ),
+          ),
+          child: Icon(fallbackIcon, size: 26, color: accentColor),
+        ),
+      ),
+    );
+  }
 }

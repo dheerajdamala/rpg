@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rpg_frontend/data/models/quest_task.dart';
@@ -8,8 +9,11 @@ import 'package:rpg_frontend/services/cache_store.dart';
 
 class QuestCompletionResult {
   final bool success;
+  final String? errorMessage;
   final int xpEarned;
   final int goldEarned;
+  final int hpChange;
+  final bool diminishingReturns;
   final bool leveledUp;
   final int newLevel;
   final int newStreak;
@@ -20,8 +24,11 @@ class QuestCompletionResult {
 
   const QuestCompletionResult({
     required this.success,
+    this.errorMessage,
     this.xpEarned = 0,
     this.goldEarned = 0,
+    this.hpChange = 0,
+    this.diminishingReturns = false,
     this.leveledUp = false,
     this.newLevel = 1,
     this.newStreak = 0,
@@ -29,6 +36,15 @@ class QuestCompletionResult {
     this.bossDefeated = false,
     this.bossName,
     this.newRewards = const [],
+  });
+}
+
+class QuestCreateResult {
+  final String message;
+  final bool difficultyAdjusted;
+  const QuestCreateResult({
+    required this.message,
+    this.difficultyAdjusted = false,
   });
 }
 
@@ -58,7 +74,7 @@ class QuestRepository {
     }
   }
 
-  Future<void> createTask({
+  Future<QuestCreateResult> createTask({
     required String title,
     required String description,
     required String category,
@@ -66,13 +82,19 @@ class QuestRepository {
     required DateTime dueDate,
   }) async {
     final dio = ref.read(apiClientProvider);
-    await dio.post('/tasks', data: {
+    final res = await dio.post('/tasks', data: {
       'title': title,
       'description': description,
       'category': category,
       'difficulty': difficulty,
       'dueDate': dueDate.toIso8601String(),
     });
+    final data = Map<String, dynamic>.from(res.data ?? {});
+    final task = Map<String, dynamic>.from(data['task'] ?? {});
+    return QuestCreateResult(
+      message: (data['message'] as String?) ?? 'Quest created.',
+      difficultyAdjusted: task['difficultyAdjusted'] == true,
+    );
   }
 
   Future<List<QuestTask>> fetchSuggestions() async {
@@ -102,6 +124,8 @@ class QuestRepository {
         success: true,
         xpEarned: (data['xpEarned'] as num?)?.toInt() ?? 0,
         goldEarned: (data['goldEarned'] as num?)?.toInt() ?? 0,
+        hpChange: (data['hpChange'] as num?)?.toInt() ?? 0,
+        diminishingReturns: data['diminishingReturns'] == true,
         leveledUp: data['leveledUp'] == true,
         newLevel: (data['newLevel'] as num?)?.toInt() ?? 1,
         newStreak: (data['newStreak'] as num?)?.toInt() ?? 0,
@@ -110,9 +134,20 @@ class QuestRepository {
         bossName: data['bossName'] as String?,
         newRewards: List<String>.from(data['newRewards'] ?? const []),
       );
+    } on DioException catch (e) {
+      final serverMsg = e.response?.data is Map
+          ? (e.response!.data['error'] as String?)
+          : null;
+      return QuestCompletionResult(
+        success: false,
+        errorMessage: serverMsg ?? 'Could not complete quest.',
+      );
     } catch (e) {
       debugPrint('Failed to complete task: $e');
-      return const QuestCompletionResult(success: false);
+      return const QuestCompletionResult(
+        success: false,
+        errorMessage: 'Could not complete quest.',
+      );
     }
   }
 
@@ -166,46 +201,18 @@ class QuestNotifier extends StateNotifier<AsyncValue<List<QuestTask>>> {
 
   Future<QuestCompletionResult> completeQuest(String id) async {
     final previous = state.value;
-    if (previous != null) {
-      state = AsyncData(
-        previous
-            .map((q) => q.id == id ? q.copyWith(isCompleted: true) : q)
-            .toList(),
-      );
-    }
-
     final result = await _repository.completeTask(id);
-    if (result.success) {
-      Future.delayed(const Duration(milliseconds: 500), () {
-        if (mounted && state.value != null) {
-          state = AsyncData(state.value!.where((q) => q.id != id).toList());
-        }
-      });
-    } else if (previous != null && mounted) {
-      state = AsyncData(previous);
+    if (result.success && previous != null && mounted) {
+      state = AsyncData(previous.where((q) => q.id != id).toList());
     }
     return result;
   }
 
   Future<bool> failQuest(String id) async {
     final previous = state.value;
-    if (previous != null) {
-      state = AsyncData(
-        previous
-            .map((q) => q.id == id ? q.copyWith(isFailed: true) : q)
-            .toList(),
-      );
-    }
-
     final ok = await _repository.failTask(id);
-    if (ok) {
-      Future.delayed(const Duration(milliseconds: 500), () {
-        if (mounted && state.value != null) {
-          state = AsyncData(state.value!.where((q) => q.id != id).toList());
-        }
-      });
-    } else if (previous != null && mounted) {
-      state = AsyncData(previous);
+    if (ok && previous != null && mounted) {
+      state = AsyncData(previous.where((q) => q.id != id).toList());
     }
     return ok;
   }
@@ -222,14 +229,14 @@ class QuestNotifier extends StateNotifier<AsyncValue<List<QuestTask>>> {
     return ok;
   }
 
-  Future<void> createQuest({
+  Future<QuestCreateResult> createQuest({
     required String title,
     required String description,
     required String category,
     required String difficulty,
     DateTime? dueDate,
   }) async {
-    await _repository.createTask(
+    final res = await _repository.createTask(
       title: title,
       description: description,
       category: category,
@@ -237,6 +244,7 @@ class QuestNotifier extends StateNotifier<AsyncValue<List<QuestTask>>> {
       dueDate: dueDate ?? DateTime.now().add(const Duration(days: 1)),
     );
     await _loadTasks();
+    return res;
   }
 
   Future<List<QuestTask>> suggestions() {

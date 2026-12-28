@@ -3,6 +3,7 @@ class User {
   final String name;
   final String rpgClass;
   final String title;
+  final String avatarUrl;
   final int level;
   final int xp;
   final int totalXp;
@@ -21,6 +22,7 @@ class User {
     required this.name,
     required this.rpgClass,
     this.title = 'Adventurer',
+    this.avatarUrl = '',
     required this.level,
     required this.xp,
     this.totalXp = 0,
@@ -46,6 +48,7 @@ class User {
       name: json['name'] ?? json['displayName'] ?? 'Adventurer',
       rpgClass: json['class'] ?? json['rpgClass'] ?? 'Adventurer',
       title: json['title'] ?? json['class'] ?? 'Adventurer',
+      avatarUrl: (json['avatarUrl'] as String?) ?? '',
       level: (json['level'] as num?)?.toInt() ?? 1,
       xp: (json['xp'] as num?)?.toInt() ?? 0,
       totalXp: (json['totalXp'] as num?)?.toInt() ?? 0,

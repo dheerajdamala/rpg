@@ -9,6 +9,7 @@ class LeaderboardEntry {
   final int level;
   final int xp;
   final String title;
+  final String avatarUrl;
 
   const LeaderboardEntry({
     required this.rank,
@@ -17,6 +18,7 @@ class LeaderboardEntry {
     required this.level,
     required this.xp,
     this.title = 'Adventurer',
+    this.avatarUrl = '',
   });
 
   factory LeaderboardEntry.fromJson(Map<String, dynamic> json) {
@@ -29,6 +31,7 @@ class LeaderboardEntry {
       title: (json['title'] as String?) ??
           (json['class'] as String?) ??
           'Adventurer',
+      avatarUrl: (json['avatarUrl'] as String?) ?? '',
     );
   }
 }
@@ -46,6 +49,7 @@ class BossEvent {
   final String description;
   final int hp;
   final int currentHp;
+  final int myDamage;
   final int percentHp;
   final int rewardXp;
   final int rewardGold;
@@ -58,6 +62,7 @@ class BossEvent {
     required this.description,
     required this.hp,
     required this.currentHp,
+    this.myDamage = 0,
     required this.percentHp,
     required this.rewardXp,
     required this.rewardGold,
@@ -80,6 +85,7 @@ class BossEvent {
       description: (boss['description'] as String?) ?? '',
       hp: maxHp,
       currentHp: curHp,
+      myDamage: (boss['myDamage'] as num?)?.toInt() ?? 0,
       percentHp: (boss['percentHp'] as num?)?.toInt() ??
           (maxHp > 0 ? ((curHp / maxHp) * 100).round().clamp(0, 100) : 0),
       rewardXp: (reward['xp'] as num?)?.toInt() ?? 0,

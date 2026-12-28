@@ -42,20 +42,59 @@ const getMe = async (req, res, next) => {
 const updateMe = async (req, res, next) => {
   try {
     const uid = req.user.uid;
-    const ALLOWED_FIELDS = ['name', 'settings', 'avatarUrl'];
+    const ALLOWED_CLASSES = ['Adventurer', 'Knight', 'Barbarian', 'Mage', 'Rogue'];
     const updates = {};
 
-    for (const field of ALLOWED_FIELDS) {
-      if (req.body[field] !== undefined) {
-        updates[field] = req.body[field];
+    if (req.body.name !== undefined) {
+      const cleanName = String(req.body.name).trim();
+      if (cleanName.length < 2 || cleanName.length > 30) {
+        return res.status(400).json({ error: 'Hero name must be 2–30 characters.' });
       }
+      updates.name = cleanName;
+    }
+
+    if (req.body.class !== undefined) {
+      const cleanClass = String(req.body.class).trim();
+      if (!ALLOWED_CLASSES.includes(cleanClass)) {
+        return res.status(400).json({ error: `Invalid class. Use: ${ALLOWED_CLASSES.join(', ')}` });
+      }
+      updates.class = cleanClass;
+    }
+
+    if (req.body.avatarUrl !== undefined) {
+      const avatarUrl = String(req.body.avatarUrl || '');
+      if (avatarUrl.length > 600000) {
+        return res.status(400).json({ error: 'Profile image is too large. Please pick a smaller photo.' });
+      }
+      updates.avatarUrl = avatarUrl;
+    }
+
+    if (req.body.settings !== undefined && typeof req.body.settings === 'object') {
+      updates.settings = req.body.settings;
     }
 
     if (Object.keys(updates).length === 0) {
       return res.status(400).json({ error: 'No valid fields to update.' });
     }
 
+    await ensureUserProfile({ uid, email: req.user.email });
     await db.collection('users').doc(uid).update(updates);
+
+    // Keep leaderboard profile name/avatar synced
+    if (updates.name || updates.avatarUrl !== undefined) {
+      try {
+        const weekKey = getWeekKey();
+        const lbRef = rtdb.ref(`leaderboard/weekly/${weekKey}/${uid}`);
+        const snap = await lbRef.get();
+        if (snap.exists()) {
+          await lbRef.update({
+            ...(updates.name && { name: updates.name }),
+            ...(updates.avatarUrl !== undefined && { avatarUrl: updates.avatarUrl }),
+          });
+        }
+      } catch (_) {}
+    }
+
     logger.info(`User ${uid} updated profile fields: ${Object.keys(updates).join(', ')}`);
     res.json({ message: 'Profile updated.', updated: updates });
   } catch (error) {

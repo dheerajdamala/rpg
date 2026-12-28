@@ -1,14 +1,19 @@
+import 'dart:convert';
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:rpg_frontend/core/theme/app_theme.dart';
 import 'package:rpg_frontend/core/utils/friendly_error.dart';
+import 'package:rpg_frontend/data/models/user.dart';
 import 'package:rpg_frontend/presentation/providers/auth_provider.dart';
 import 'package:rpg_frontend/presentation/providers/quest_provider.dart';
 import 'package:rpg_frontend/presentation/providers/user_provider.dart';
 import 'package:rpg_frontend/presentation/widgets/hp_bar.dart';
 import 'package:rpg_frontend/presentation/widgets/stat_orb.dart';
+import 'package:rpg_frontend/presentation/widgets/user_avatar.dart';
 import 'package:rpg_frontend/presentation/widgets/xp_bar.dart';
 import 'package:rpg_frontend/services/app_updater.dart';
 
@@ -20,6 +25,7 @@ class DashboardScreen extends ConsumerStatefulWidget {
 }
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
+  static const _classes = ['Knight', 'Barbarian', 'Mage', 'Rogue'];
   bool _updateChecked = false;
 
   @override
@@ -30,6 +36,175 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       _updateChecked = true;
       AppUpdater.checkAndPrompt(context, showUpToDateMessage: false);
     });
+  }
+
+  Future<void> _showEditProfile(User user) async {
+    final nameCtrl = TextEditingController(text: user.name);
+    var selectedClass =
+        _classes.contains(user.rpgClass) ? user.rpgClass : 'Knight';
+    var avatarDataUri = user.avatarUrl;
+    var saving = false;
+    final picker = ImagePicker();
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppTheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        side: BorderSide(color: AppTheme.border),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          Future<void> pickPhoto(ImageSource source) async {
+            try {
+              final img = await picker.pickImage(
+                source: source,
+                maxWidth: 256,
+                maxHeight: 256,
+                imageQuality: 72,
+              );
+              if (img == null) return;
+              final bytes = await img.readAsBytes();
+              final uri = 'data:image/jpeg;base64,${base64Encode(bytes)}';
+              setSheetState(() => avatarDataUri = uri);
+            } catch (e) {
+              if (ctx.mounted) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  SnackBar(content: Text('Could not pick photo: $e')),
+                );
+              }
+            }
+          }
+
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              20,
+              20,
+              MediaQuery.of(ctx).viewInsets.bottom + 24,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Edit Profile',
+                    style: Theme.of(ctx).textTheme.titleLarge),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    UserAvatar(
+                      avatarUrl: avatarDataUri,
+                      size: 68,
+                      borderColor: AppTheme.primary,
+                      borderWidth: 2,
+                    ),
+                    const SizedBox(width: 16),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: () => pickPhoto(ImageSource.gallery),
+                          icon: const Icon(LucideIcons.image, size: 16),
+                          label: const Text('Gallery'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () => pickPhoto(ImageSource.camera),
+                          icon: const Icon(LucideIcons.camera, size: 16),
+                          label: const Text('Camera'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: nameCtrl,
+                  maxLength: 30,
+                  decoration: const InputDecoration(
+                    labelText: 'Hero Name',
+                    counterText: '',
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'HERO CLASS (CHANGES 3D MODEL)',
+                  style: TextStyle(
+                    fontSize: 11,
+                    letterSpacing: 0.9,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: _classes.map((cls) {
+                    final active = selectedClass == cls;
+                    return ChoiceChip(
+                      label: Text(cls),
+                      selected: active,
+                      onSelected: (_) =>
+                          setSheetState(() => selectedClass = cls),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  height: 46,
+                  child: ElevatedButton(
+                    onPressed: saving
+                        ? null
+                        : () async {
+                            final clean = nameCtrl.text.trim();
+                            if (clean.length < 2) {
+                              ScaffoldMessenger.of(ctx).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                      'Name must be at least 2 characters.'),
+                                ),
+                              );
+                              return;
+                            }
+                            setSheetState(() => saving = true);
+                            try {
+                              await ref
+                                  .read(userRepositoryProvider)
+                                  .updateProfile(
+                                    name: clean,
+                                    rpgClass: selectedClass,
+                                    avatarUrl: avatarDataUri,
+                                  );
+                              if (ctx.mounted) Navigator.pop(ctx);
+                            } catch (e) {
+                              setSheetState(() => saving = false);
+                              if (ctx.mounted) {
+                                ScaffoldMessenger.of(ctx).showSnackBar(
+                                  SnackBar(content: Text(friendlyError(e))),
+                                );
+                              }
+                            }
+                          },
+                    child: saving
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Save Changes'),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+
+    nameCtrl.dispose();
   }
 
   @override
@@ -63,43 +238,42 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
         return Scaffold(
           appBar: AppBar(
-            centerTitle: false,
-            title: Text(
-              user.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
+            title: const Text('Overview'),
             actions: [
               Container(
-                margin: const EdgeInsets.only(right: 6),
+                margin: const EdgeInsets.only(right: 4),
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
-                  color: AppTheme.surfaceVariant,
-                  borderRadius: BorderRadius.circular(20),
+                  color: AppTheme.surface,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: AppTheme.border),
                 ),
                 child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.monetization_on,
-                        color: AppTheme.secondary, size: 18),
-                    const SizedBox(width: 4),
+                    const Icon(LucideIcons.coins,
+                        color: AppTheme.primary, size: 15),
+                    const SizedBox(width: 5),
                     Text(
-                      user.gold.toString(),
+                      '${user.gold}',
                       style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.secondary),
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                        color: AppTheme.primary,
+                      ),
                     ),
                   ],
                 ),
               ),
               IconButton(
-                icon: const Icon(Icons.system_update, color: AppTheme.accent),
+                icon: const Icon(Icons.system_update_outlined, size: 20),
                 tooltip: 'Check for Updates',
                 onPressed: () => AppUpdater.checkAndPrompt(context),
               ),
               IconButton(
-                icon: const Icon(LucideIcons.logOut, color: AppTheme.danger),
+                icon: const Icon(LucideIcons.logOut,
+                    color: AppTheme.textSecondary, size: 20),
                 tooltip: 'Sign Out',
                 onPressed: () {
                   ref.read(authControllerProvider.notifier).signOut();
@@ -107,98 +281,84 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               ),
             ],
           ),
-          body: Container(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [Color(0xFF070806), Color(0xFF132019)],
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-              ),
-            ),
-            child: RefreshIndicator(
-              color: AppTheme.secondary,
-              backgroundColor: AppTheme.surface,
-              onRefresh: () async {
-                ref.invalidate(userProvider);
-                ref.invalidate(questsProvider);
-              },
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // ── Hero Card ───────────────────────────────────────────
-                    Container(
-                      padding: const EdgeInsets.all(18),
+          body: RefreshIndicator(
+            color: AppTheme.primary,
+            backgroundColor: AppTheme.surface,
+            onRefresh: () async {
+              ref.invalidate(userProvider);
+              ref.invalidate(questsProvider);
+            },
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // ── Hero Identity Card ────────────────────────────────────
+                  InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => _showEditProfile(user),
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
+                        color: AppTheme.surface,
                         borderRadius: BorderRadius.circular(14),
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFF1D2A22), Color(0xFF121814)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        border: Border.all(
-                            color: AppTheme.secondary.withValues(alpha: 0.85)),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.4),
-                            blurRadius: 12,
-                            offset: const Offset(0, 6),
-                          ),
-                        ],
+                        border: Border.all(color: AppTheme.border),
                       ),
                       child: Row(
                         children: [
-                          Container(
-                            width: 78,
-                            height: 78,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Colors.black,
-                              border: Border.all(
-                                  color: AppTheme.secondary, width: 2),
-                            ),
-                            child: ClipOval(
-                              child: Image.asset(
-                                'assets/images/rpg_logo.png',
-                                fit: BoxFit.cover,
-                              ),
-                            ),
+                          UserAvatar(
+                            avatarUrl: user.avatarUrl,
+                            size: 62,
+                            borderColor: AppTheme.primary,
+                            borderWidth: 1.8,
                           ),
-                          const SizedBox(width: 16),
+                          const SizedBox(width: 14),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        user.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppTheme.textPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    const Icon(LucideIcons.pencil,
+                                        size: 13,
+                                        color: AppTheme.textMuted),
+                                  ],
+                                ),
+                                const SizedBox(height: 2),
                                 Text(
-                                  '${user.title.toUpperCase()} • ${user.rpgClass.toUpperCase()}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                                  'Level ${user.level} · ${user.rpgClass}',
                                   style: const TextStyle(
-                                    color: AppTheme.secondary,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                    letterSpacing: 1.0,
+                                    color: AppTheme.primary,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
-                                Text(
-                                  'Level ${user.level}',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .displayLarge
-                                      ?.copyWith(fontSize: 28),
-                                ),
+                                const SizedBox(height: 4),
                                 Row(
                                   children: [
                                     const Icon(LucideIcons.flame,
-                                        color: AppTheme.danger, size: 16),
+                                        size: 13, color: AppTheme.danger),
                                     const SizedBox(width: 4),
                                     Text(
-                                      '${user.streakDays} Day Streak',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodyMedium,
+                                      '${user.streakDays} day streak',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: AppTheme.textSecondary,
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -208,180 +368,181 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 16),
+                  ),
+                  const SizedBox(height: 12),
 
-                    // ── Quick Summary Metrics ───────────────────────────────
-                    Row(
+                  // ── Vitals Card ───────────────────────────────────────────
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: AppTheme.surface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppTheme.border),
+                    ),
+                    child: Column(
                       children: [
-                        Expanded(
-                          child: _MiniMetric(
-                            label: 'ACTIVE',
-                            value: '$activeQuestCount',
-                            icon: LucideIcons.target,
-                            color: AppTheme.primary,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _MiniMetric(
-                            label: 'WEEK XP',
-                            value: '${user.weeklyXp}',
-                            icon: LucideIcons.trendingUp,
-                            color: AppTheme.accent,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _MiniMetric(
-                            label: 'BEST',
-                            value: '${user.longestStreak}d',
-                            icon: LucideIcons.award,
-                            color: AppTheme.secondary,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _MiniMetric(
-                            label: 'TOTAL XP',
-                            value: '${user.totalXp}',
-                            icon: LucideIcons.star,
-                            color: Colors.lightBlueAccent,
-                          ),
-                        ),
+                        XpBar(currentXp: user.xp, targetXp: user.xpToNextLevel),
+                        const SizedBox(height: 14),
+                        HpBar(currentHp: user.hp, maxHp: user.maxHp),
                       ],
                     ),
-                    const SizedBox(height: 24),
+                  ),
+                  const SizedBox(height: 12),
 
-                    // ── Progress Bars ───────────────────────────────────────
-                    XpBar(currentXp: user.xp, targetXp: user.xpToNextLevel),
-                    const SizedBox(height: 20),
-                    HpBar(currentHp: user.hp, maxHp: user.maxHp),
-                    const SizedBox(height: 28),
+                  // ── Summary Row ───────────────────────────────────────────
+                  Row(
+                    children: [
+                      Expanded(
+                          child: _MetricTile(
+                              label: 'ACTIVE', value: '$activeQuestCount')),
+                      const SizedBox(width: 8),
+                      Expanded(
+                          child: _MetricTile(
+                              label: 'WEEK XP', value: '${user.weeklyXp}')),
+                      const SizedBox(width: 8),
+                      Expanded(
+                          child: _MetricTile(
+                              label: 'BEST', value: '${user.longestStreak}d')),
+                      const SizedBox(width: 8),
+                      Expanded(
+                          child: _MetricTile(
+                              label: 'TOTAL XP', value: '${user.totalXp}')),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
 
-                    // ── Attributes Orbs ─────────────────────────────────────
-                    Text('Attributes',
-                        style: Theme.of(context).textTheme.titleLarge),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: statKeys.map((k) {
-                        final v = stats[k] ?? 0;
-                        return Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 2),
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: StatOrb(
-                                label: k,
-                                value: v,
-                                percentage: maxStatVal > 0 ? v / maxStatVal : 0,
-                              ),
-                            ),
-                          ),
-                        );
-                      }).toList(),
+                  // ── Attributes ────────────────────────────────────────────
+                  const Text(
+                    'ATTRIBUTES',
+                    style: TextStyle(
+                      fontSize: 11,
+                      letterSpacing: 1.1,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.textSecondary,
                     ),
-                    const SizedBox(height: 24),
-
-                    // ── Radar / Attribute Balance Chart (fl_chart) ──────────
-                    Container(
-                      height: 190,
-                      padding: const EdgeInsets.fromLTRB(12, 16, 16, 8),
-                      decoration: BoxDecoration(
-                        color: AppTheme.surfaceVariant,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                            color: AppTheme.secondary.withValues(alpha: 0.2)),
-                      ),
-                      child: BarChart(
-                        BarChartData(
-                          alignment: BarChartAlignment.spaceAround,
-                          maxY: maxStatVal + 5,
-                          barTouchData: BarTouchData(enabled: true),
-                          titlesData: FlTitlesData(
-                            topTitles: const AxisTitles(
-                                sideTitles: SideTitles(showTitles: false)),
-                            rightTitles: const AxisTitles(
-                                sideTitles: SideTitles(showTitles: false)),
-                            leftTitles: const AxisTitles(
-                                sideTitles: SideTitles(showTitles: false)),
-                            bottomTitles: AxisTitles(
-                              sideTitles: SideTitles(
-                                showTitles: true,
-                                getTitlesWidget: (value, _) {
-                                  final idx = value.toInt();
-                                  if (idx < 0 || idx >= statKeys.length) {
-                                    return const SizedBox.shrink();
-                                  }
-                                  return Padding(
-                                    padding: const EdgeInsets.only(top: 6),
-                                    child: Text(
-                                      statKeys[idx],
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        color: AppTheme.textSecondary,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: statKeys.map((k) {
+                      final v = stats[k] ?? 0;
+                      return Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: StatOrb(
+                              label: k,
+                              value: v,
+                              percentage: maxStatVal > 0 ? v / maxStatVal : 0,
                             ),
                           ),
-                          gridData: const FlGridData(show: false),
-                          borderData: FlBorderData(show: false),
-                          barGroups: List.generate(statKeys.length, (i) {
-                            final val = (stats[statKeys[i]] ?? 0).toDouble();
-                            return BarChartGroupData(
-                              x: i,
-                              barRods: [
-                                BarChartRodData(
-                                  toY: val,
-                                  width: 24,
-                                  borderRadius: const BorderRadius.vertical(
-                                      top: Radius.circular(6)),
-                                  gradient: const LinearGradient(
-                                    colors: [
-                                      AppTheme.primary,
-                                      AppTheme.accent,
-                                    ],
-                                    begin: Alignment.bottomCenter,
-                                    end: Alignment.topCenter,
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    height: 165,
+                    padding: const EdgeInsets.fromLTRB(12, 16, 12, 8),
+                    decoration: BoxDecoration(
+                      color: AppTheme.surface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppTheme.border),
+                    ),
+                    child: BarChart(
+                      BarChartData(
+                        alignment: BarChartAlignment.spaceAround,
+                        maxY: maxStatVal + 5,
+                        barTouchData: BarTouchData(enabled: true),
+                        titlesData: FlTitlesData(
+                          topTitles: const AxisTitles(
+                              sideTitles: SideTitles(showTitles: false)),
+                          rightTitles: const AxisTitles(
+                              sideTitles: SideTitles(showTitles: false)),
+                          leftTitles: const AxisTitles(
+                              sideTitles: SideTitles(showTitles: false)),
+                          bottomTitles: AxisTitles(
+                            sideTitles: SideTitles(
+                              showTitles: true,
+                              getTitlesWidget: (value, _) {
+                                final idx = value.toInt();
+                                if (idx < 0 || idx >= statKeys.length) {
+                                  return const SizedBox.shrink();
+                                }
+                                return Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Text(
+                                    statKeys[idx],
+                                    style: const TextStyle(
+                                      fontSize: 10,
+                                      color: AppTheme.textSecondary,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+                        gridData: const FlGridData(show: false),
+                        borderData: FlBorderData(show: false),
+                        barGroups: List.generate(statKeys.length, (i) {
+                          final val = (stats[statKeys[i]] ?? 0).toDouble();
+                          return BarChartGroupData(
+                            x: i,
+                            barRods: [
+                              BarChartRodData(
+                                toY: val,
+                                width: 22,
+                                borderRadius: const BorderRadius.vertical(
+                                    top: Radius.circular(4)),
+                                color: AppTheme.primary,
+                              ),
+                            ],
+                          );
+                        }),
+                      ),
+                    ),
+                  ),
+
+                  if (user.achievements.isNotEmpty) ...[
+                    const SizedBox(height: 24),
+                    const Text(
+                      'ACHIEVEMENTS',
+                      style: TextStyle(
+                        fontSize: 11,
+                        letterSpacing: 1.1,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: user.achievements
+                          .take(12)
+                          .map((a) => Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.surface,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: AppTheme.border),
+                                ),
+                                child: Text(
+                                  a.replaceAll('_', ' '),
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppTheme.textPrimary,
                                   ),
                                 ),
-                              ],
-                            );
-                          }),
-                        ),
-                      ),
+                              ))
+                          .toList(),
                     ),
-
-                    if (user.achievements.isNotEmpty) ...[
-                      const SizedBox(height: 24),
-                      Text('Achievements',
-                          style: Theme.of(context).textTheme.titleLarge),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: user.achievements
-                            .map((a) => Chip(
-                                  avatar: const Icon(LucideIcons.trophy,
-                                      size: 14, color: AppTheme.secondary),
-                                  label: Text(
-                                    a.replaceAll('_', ' '),
-                                    style: const TextStyle(fontSize: 11),
-                                  ),
-                                  backgroundColor: AppTheme.surfaceVariant,
-                                  side: BorderSide(
-                                      color: AppTheme.secondary
-                                          .withValues(alpha: 0.35)),
-                                ))
-                            .toList(),
-                      ),
-                    ],
-                    const SizedBox(height: 20),
                   ],
-                ),
+                ],
               ),
             ),
           ),
@@ -391,50 +552,41 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   }
 }
 
-class _MiniMetric extends StatelessWidget {
+class _MetricTile extends StatelessWidget {
   final String label;
   final String value;
-  final IconData icon;
-  final Color color;
-
-  const _MiniMetric({
-    required this.label,
-    required this.value,
-    required this.icon,
-    required this.color,
-  });
+  const _MetricTile({required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
       decoration: BoxDecoration(
-        color: AppTheme.surfaceVariant,
+        color: AppTheme.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
+        border: Border.all(color: AppTheme.border),
       ),
       child: Column(
         children: [
-          Icon(icon, size: 16, color: color),
-          const SizedBox(height: 4),
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
               value,
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 14,
-                color: color,
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 16,
+                color: AppTheme.textPrimary,
               ),
             ),
           ),
+          const SizedBox(height: 2),
           Text(
             label,
             style: const TextStyle(
               fontSize: 9,
-              letterSpacing: 0.8,
-              color: AppTheme.textSecondary,
-              fontWeight: FontWeight.bold,
+              letterSpacing: 0.7,
+              color: AppTheme.textMuted,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ],

@@ -96,6 +96,7 @@ const getBossLeaderboard = async (req, res, next) => {
       boss: {
         ...boss,
         currentHp: liveHp,
+        myDamage: Number(boss.participants?.[req.user.uid] || 0),
         percentHp: Math.max(0, Math.min(100, Math.round((liveHp / maxHp) * 100))),
       },
       topDamageDealer: sorted.slice(0, 10),

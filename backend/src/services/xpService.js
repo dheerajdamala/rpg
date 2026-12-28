@@ -101,6 +101,57 @@ const calculateGold = (difficulty) => {
   return goldTable[difficulty] || 10;
 };
 
+/**
+ * Smart effort verifier — stops users from marking trivial chores as "hard"/"epic"
+ * for free XP and HP. Returns { difficulty, wasAdjusted, reason }.
+ */
+const TRIVIAL_PATTERNS = /\b(drink water|hydrate|brush|teeth|wake up|get up|make bed|stretch|blink|breathe|eat|lunch|dinner|breakfast|check email|check phone|reply|text|shower|bath|sleep|nap|sit|stand|rest|log in|open app|take pill|vitamins)\b/i;
+const HIGH_EFFORT_PATTERNS = /\b(1\s*h|1\.5\s*h|2\s*h|3\s*h|hour|hours|5k|10k|half marathon|marathon|exam|thesis|ship|launch|deploy|build|finish|complete project|deep work|full body|leg day|sprint|research paper|presentation|interview|demo|milestone|deadline|100\s*push|200\s*push|50\s*pages|chapter)\b/i;
+const MEDIUM_EFFORT_PATTERNS = /\b(workout|gym|run|jog|swim|cycle|study|read|practice|code|write|draw|paint|cook|clean room|laundry|groceries|meeting|meditate|yoga|20\s*min|30\s*min|45\s*min|call|volunteer)\b/i;
+
+const DIFF_ORDER = ['easy', 'medium', 'hard', 'epic'];
+
+const assessDifficulty = (title = '', description = '', requested = 'medium') => {
+  const safeReq = DIFF_ORDER.includes(requested) ? requested : 'medium';
+  const combined = `${title} ${description}`.trim();
+
+  let maxAllowed = 'epic';
+  let reason = null;
+
+  if (TRIVIAL_PATTERNS.test(combined) && !HIGH_EFFORT_PATTERNS.test(combined)) {
+    maxAllowed = 'easy';
+    reason = 'Quick daily habit capped at Easy for fair play.';
+  } else if (combined.length < 10 && !HIGH_EFFORT_PATTERNS.test(combined)) {
+    maxAllowed = 'medium';
+    reason = 'Short title capped at Medium — add details for Hard/Epic.';
+  } else if (!HIGH_EFFORT_PATTERNS.test(combined)) {
+    if (safeReq === 'epic') {
+      maxAllowed = 'hard';
+      reason = 'Epic quests require clear milestone scope (e.g. hours, project, exam).';
+    } else if (safeReq === 'hard' && !MEDIUM_EFFORT_PATTERNS.test(combined)) {
+      maxAllowed = 'medium';
+      reason = 'Adjusted to Medium — describe effort/duration to unlock Hard.';
+    }
+  }
+
+  const reqIdx = DIFF_ORDER.indexOf(safeReq);
+  const maxIdx = DIFF_ORDER.indexOf(maxAllowed);
+  if (reqIdx > maxIdx) {
+    return { difficulty: maxAllowed, wasAdjusted: true, reason };
+  }
+  return { difficulty: safeReq, wasAdjusted: false, reason: null };
+};
+
+/**
+ * Balanced HP recovery by quest difficulty (prevents easy-quest HP farming).
+ */
+const HP_RECOVERY_BY_DIFFICULTY = {
+  easy: 0,
+  medium: 3,
+  hard: 6,
+  epic: 10,
+};
+
 module.exports = {
   calculateXP,
   xpForLevel,
@@ -108,4 +159,6 @@ module.exports = {
   getLevelFromXP,
   getStatGains,
   calculateGold,
+  assessDifficulty,
+  HP_RECOVERY_BY_DIFFICULTY,
 };

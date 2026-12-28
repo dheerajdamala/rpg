@@ -5,6 +5,7 @@ import 'package:rpg_frontend/core/theme/app_theme.dart';
 import 'package:rpg_frontend/core/utils/friendly_error.dart';
 import 'package:rpg_frontend/presentation/providers/arena_provider.dart';
 import 'package:rpg_frontend/presentation/providers/user_provider.dart';
+import 'package:rpg_frontend/presentation/widgets/user_avatar.dart';
 
 class ArenaScreen extends ConsumerStatefulWidget {
   const ArenaScreen({super.key});
@@ -32,18 +33,15 @@ class _ArenaScreenState extends ConsumerState<ArenaScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Weekly Boss summoned! Complete quests to deal damage.'),
-            backgroundColor: AppTheme.accent,
+            content:
+                Text('Weekly boss summoned. Complete quests to deal damage.'),
           ),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(friendlyError(e)),
-            backgroundColor: AppTheme.danger,
-          ),
+          SnackBar(content: Text(friendlyError(e))),
         );
       }
     } finally {
@@ -63,297 +61,291 @@ class _ArenaScreenState extends ConsumerState<ArenaScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Arena & Raid'),
+        title: const Text('Arena'),
         actions: [
           IconButton(
             tooltip: 'Refresh',
-            icon: const Icon(LucideIcons.refreshCw, size: 20),
+            icon: const Icon(LucideIcons.refreshCw, size: 19),
             onPressed: _refreshAll,
           ),
         ],
       ),
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            colors: [Color(0xFF070806), Color(0xFF1A1010)],
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-          ),
-        ),
-        child: RefreshIndicator(
-          color: AppTheme.secondary,
-          backgroundColor: AppTheme.surface,
-          onRefresh: _refreshAll,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(16),
-            children: [
-              // ── Weekly Boss Card ──────────────────────────────────────────
-              bossAsync.when(
-                loading: () => const _SectionCard(
+      body: RefreshIndicator(
+        color: AppTheme.primary,
+        backgroundColor: AppTheme.surface,
+        onRefresh: _refreshAll,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+          children: [
+            bossAsync.when(
+              loading: () => const _Card(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
                   child: Center(child: CircularProgressIndicator()),
                 ),
-                error: (e, _) => _SectionCard(
-                  child: Text('Could not load boss: ${friendlyError(e)}',
-                      style: const TextStyle(color: AppTheme.textSecondary)),
-                ),
-                data: (boss) => boss == null
-                    ? _NoBossCard(summoning: _summoning, onSummon: _summonBoss)
-                    : _BossCard(boss: boss),
               ),
-              const SizedBox(height: 16),
-
-              // ── My Rank Summary Banner ────────────────────────────────────
-              rankAsync.maybeWhen(
-                data: (rank) => _SectionCard(
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: _RankStat(
-                          label: 'ALL-TIME RANK',
-                          value: '#${rank.allTimeRank}',
-                          color: AppTheme.secondary,
-                        ),
-                      ),
-                      Container(
-                        width: 1,
-                        height: 36,
-                        color: AppTheme.textSecondary.withValues(alpha: 0.2),
-                      ),
-                      Expanded(
-                        child: _RankStat(
-                          label: 'WEEKLY RANK',
-                          value: rank.weeklyRank != null
-                              ? '#${rank.weeklyRank}'
-                              : '—',
-                          color: AppTheme.accent,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                orElse: () => const SizedBox.shrink(),
-              ),
-              const SizedBox(height: 16),
-
-              // ── Leaderboard Section ───────────────────────────────────────
-              _SectionCard(
+              error: (e, _) => _Card(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Hall of Heroes',
-                            style: Theme.of(context).textTheme.titleLarge),
-                        const SizedBox(height: 10),
-                        SizedBox(
-                          width: double.infinity,
-                          child: SegmentedButton<bool>(
-                            segments: const [
-                              ButtonSegment(
-                                value: true,
-                                label: Text('This Week'),
-                                icon: Icon(LucideIcons.calendar, size: 14),
-                              ),
-                              ButtonSegment(
-                                value: false,
-                                label: Text('All Time'),
-                                icon: Icon(LucideIcons.crown, size: 14),
-                              ),
-                            ],
-                            selected: {_showWeekly},
-                            onSelectionChanged: (sel) {
-                              setState(() => _showWeekly = sel.first);
-                            },
-                            style: ButtonStyle(
-                              visualDensity: VisualDensity.compact,
-                              backgroundColor:
-                                  WidgetStateProperty.resolveWith((states) {
-                                if (states.contains(WidgetState.selected)) {
-                                  return AppTheme.secondary;
-                                }
-                                return AppTheme.surface;
-                              }),
-                              foregroundColor:
-                                  WidgetStateProperty.resolveWith((states) {
-                                if (states.contains(WidgetState.selected)) {
-                                  return Colors.black;
-                                }
-                                return AppTheme.textSecondary;
-                              }),
-                            ),
-                          ),
-                        ),
-                      ],
+                    const Text('Weekly Boss Unavailable',
+                        style: TextStyle(fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 6),
+                    Text(friendlyError(e),
+                        style: const TextStyle(color: AppTheme.textSecondary)),
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: _summonBoss,
+                      icon: const Icon(LucideIcons.flame, size: 16),
+                      label: const Text('Try Summoning Boss'),
                     ),
-                    const SizedBox(height: 12),
-                    leaderboardAsync.when(
-                      loading: () => const Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Center(child: CircularProgressIndicator()),
+                  ],
+                ),
+              ),
+              data: (boss) => boss == null
+                  ? _NoBossCard(summoning: _summoning, onSummon: _summonBoss)
+                  : _BossCard(boss: boss),
+            ),
+            const SizedBox(height: 12),
+            rankAsync.maybeWhen(
+              data: (rank) => _Card(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _RankCell(
+                        label: 'ALL-TIME',
+                        value: '#${rank.allTimeRank}',
+                        color: AppTheme.primary,
                       ),
-                      error: (e, _) => Text(friendlyError(e),
-                          style:
-                              const TextStyle(color: AppTheme.textSecondary)),
-                      data: (entries) {
-                        if (entries.isEmpty) {
-                          return const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 16),
-                            child: Text(
-                              'No heroes on the board yet. Complete a quest to claim #1!',
-                              style: TextStyle(color: AppTheme.textSecondary),
+                    ),
+                    Container(width: 1, height: 32, color: AppTheme.border),
+                    Expanded(
+                      child: _RankCell(
+                        label: 'THIS WEEK',
+                        value: rank.weeklyRank != null
+                            ? '#${rank.weeklyRank}'
+                            : '—',
+                        color: AppTheme.accent,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              orElse: () => const SizedBox.shrink(),
+            ),
+            const SizedBox(height: 12),
+            _Card(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'LEADERBOARD',
+                    style: TextStyle(
+                      fontSize: 11,
+                      letterSpacing: 1.1,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<bool>(
+                      segments: const [
+                        ButtonSegment(value: true, label: Text('This Week')),
+                        ButtonSegment(value: false, label: Text('All Time')),
+                      ],
+                      selected: {_showWeekly},
+                      onSelectionChanged: (sel) =>
+                          setState(() => _showWeekly = sel.first),
+                      style: ButtonStyle(
+                        visualDensity: VisualDensity.compact,
+                        backgroundColor:
+                            WidgetStateProperty.resolveWith((states) {
+                          return states.contains(WidgetState.selected)
+                              ? AppTheme.primary
+                              : AppTheme.surfaceVariant;
+                        }),
+                        foregroundColor:
+                            WidgetStateProperty.resolveWith((states) {
+                          return states.contains(WidgetState.selected)
+                              ? const Color(0xFF141108)
+                              : AppTheme.textSecondary;
+                        }),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  leaderboardAsync.when(
+                    loading: () => const Padding(
+                      padding: EdgeInsets.all(20),
+                      child: Center(child: CircularProgressIndicator()),
+                    ),
+                    error: (e, _) => Text(friendlyError(e),
+                        style: const TextStyle(color: AppTheme.textSecondary)),
+                    data: (entries) {
+                      if (entries.isEmpty) {
+                        return const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 14),
+                          child: Text(
+                            'No ranked heroes yet. Complete a quest to claim #1.',
+                            style: TextStyle(color: AppTheme.textSecondary),
+                          ),
+                        );
+                      }
+                      return Column(
+                        children: entries.take(15).map((entry) {
+                          final isMe = entry.uid == currentUid;
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 8),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: isMe
+                                  ? AppTheme.primary.withValues(alpha: 0.12)
+                                  : AppTheme.surfaceVariant,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: isMe
+                                    ? AppTheme.primary.withValues(alpha: 0.6)
+                                    : AppTheme.border,
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: 28,
+                                  child: Text(
+                                    '#${entry.rank}',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 12,
+                                      color: entry.rank <= 3
+                                          ? AppTheme.primary
+                                          : AppTheme.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                                UserAvatar(
+                                  avatarUrl: entry.avatarUrl,
+                                  size: 32,
+                                  borderColor: AppTheme.border,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        isMe
+                                            ? '${entry.name} (You)'
+                                            : entry.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                      Text(
+                                        'Lvl ${entry.level} · ${entry.title}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: AppTheme.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  '${entry.xp} XP',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12,
+                                    color: AppTheme.primary,
+                                  ),
+                                ),
+                              ],
                             ),
                           );
-                        }
-                        return Column(
-                          children: entries.take(15).map((entry) {
-                            final isMe = entry.uid == currentUid;
-                            final medalColor = entry.rank == 1
-                                ? const Color(0xFFFFD700)
-                                : entry.rank == 2
-                                    ? const Color(0xFFC0C0C0)
-                                    : entry.rank == 3
-                                        ? const Color(0xFFCD7F32)
-                                        : AppTheme.textSecondary;
-                            return Container(
-                              margin: const EdgeInsets.only(bottom: 8),
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 12, vertical: 10),
-                              decoration: BoxDecoration(
-                                color: isMe
-                                    ? AppTheme.primary.withValues(alpha: 0.22)
-                                    : AppTheme.surface,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: isMe
-                                      ? AppTheme.accent
-                                      : Colors.transparent,
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  SizedBox(
-                                    width: 30,
-                                    child: Text(
-                                      '#${entry.rank}',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        color: medalColor,
-                                      ),
-                                    ),
-                                  ),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          isMe
-                                              ? '${entry.name} (You)'
-                                              : entry.name,
-                                          style: const TextStyle(
-                                              fontWeight: FontWeight.bold),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                        Text(
-                                          'Lvl ${entry.level} • ${entry.title}',
-                                          style: const TextStyle(
-                                            fontSize: 11,
-                                            color: AppTheme.textSecondary,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  Text(
-                                    '${entry.xp} XP',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      color: AppTheme.secondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          }).toList(),
-                        );
-                      },
-                    ),
-                  ],
-                ),
+                        }).toList(),
+                      );
+                    },
+                  ),
+                ],
               ),
-              const SizedBox(height: 16),
-
-              // ── AI Habit Coach Report ─────────────────────────────────────
-              _SectionCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(LucideIcons.wand2,
-                            color: AppTheme.accent, size: 20),
-                        const SizedBox(width: 8),
-                        Text('AI Habit Coach',
-                            style: Theme.of(context).textTheme.titleLarge),
-                      ],
+            ),
+            const SizedBox(height: 12),
+            _Card(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'HABIT COACH',
+                    style: TextStyle(
+                      fontSize: 11,
+                      letterSpacing: 1.1,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.textSecondary,
                     ),
-                    const SizedBox(height: 10),
-                    reportAsync.when(
-                      loading: () => const Padding(
-                        padding: EdgeInsets.all(16),
-                        child: Center(child: CircularProgressIndicator()),
-                      ),
-                      error: (_, __) => const Text(
-                        'AI Habit Coach is taking a short rest. Pull down to retry.',
-                        style: TextStyle(color: AppTheme.textSecondary),
-                      ),
-                      data: (report) => Text(
-                        report.replaceAll('**', '').replaceAll('## ', '\n'),
-                        style: const TextStyle(
-                          color: AppTheme.textPrimary,
-                          fontSize: 13,
-                          height: 1.45,
-                        ),
+                  ),
+                  const SizedBox(height: 8),
+                  reportAsync.when(
+                    loading: () => const Padding(
+                      padding: EdgeInsets.all(14),
+                      child: Center(child: CircularProgressIndicator()),
+                    ),
+                    error: (_, __) => const Text(
+                      'Habit Coach is unavailable right now. Pull down to retry.',
+                      style: TextStyle(color: AppTheme.textSecondary),
+                    ),
+                    data: (report) => Text(
+                      report.replaceAll('**', '').replaceAll('## ', '\n'),
+                      style: const TextStyle(
+                        color: AppTheme.textPrimary,
+                        fontSize: 13,
+                        height: 1.5,
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 24),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _SectionCard extends StatelessWidget {
+class _Card extends StatelessWidget {
   final Widget child;
-  const _SectionCard({required this.child});
+  const _Card({required this.child});
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppTheme.surfaceVariant,
+        color: AppTheme.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.secondary.withValues(alpha: 0.2)),
+        border: Border.all(color: AppTheme.border),
       ),
       child: child,
     );
   }
 }
 
-class _RankStat extends StatelessWidget {
+class _RankCell extends StatelessWidget {
   final String label;
   final String value;
   final Color color;
-  const _RankStat(
+  const _RankCell(
       {required this.label, required this.value, required this.color});
 
   @override
@@ -363,8 +355,8 @@ class _RankStat extends StatelessWidget {
         Text(
           value,
           style: TextStyle(
-            fontSize: 24,
-            fontWeight: FontWeight.bold,
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
             color: color,
           ),
         ),
@@ -373,9 +365,9 @@ class _RankStat extends StatelessWidget {
           label,
           style: const TextStyle(
             fontSize: 10,
-            letterSpacing: 1.1,
-            color: AppTheme.textSecondary,
-            fontWeight: FontWeight.bold,
+            letterSpacing: 0.9,
+            fontWeight: FontWeight.w700,
+            color: AppTheme.textMuted,
           ),
         ),
       ],
@@ -390,35 +382,41 @@ class _NoBossCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _SectionCard(
+    return _Card(
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(LucideIcons.skull, size: 42, color: AppTheme.danger),
-          const SizedBox(height: 10),
-          Text('No Active Weekly Boss',
-              style: Theme.of(context).textTheme.titleLarge),
+          const Text(
+            'WEEKLY RAID BOSS',
+            style: TextStyle(
+              fontSize: 11,
+              letterSpacing: 1.1,
+              fontWeight: FontWeight.w700,
+              color: AppTheme.danger,
+            ),
+          ),
           const SizedBox(height: 6),
           const Text(
-            'Summon this week\'s raid boss so every completed quest deals bonus damage toward huge XP & Gold rewards!',
-            textAlign: TextAlign.center,
+            'No active boss this week',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Summon a boss so every completed quest deals raid damage toward bonus XP and gold.',
             style: TextStyle(color: AppTheme.textSecondary, fontSize: 13),
           ),
           const SizedBox(height: 14),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.danger),
-            onPressed: summoning ? null : onSummon,
-            icon: summoning
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                        strokeWidth: 2, color: Colors.white),
-                  )
-                : const Icon(LucideIcons.flame, color: Colors.white),
-            label: Text(
-              summoning ? 'Summoning...' : 'Summon Weekly Boss',
-              style: const TextStyle(
-                  color: Colors.white, fontWeight: FontWeight.bold),
+          SizedBox(
+            width: double.infinity,
+            height: 44,
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.danger,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: summoning ? null : onSummon,
+              icon: const Icon(LucideIcons.flame, size: 17),
+              label: Text(summoning ? 'Summoning...' : 'Summon Weekly Boss'),
             ),
           ),
         ],
@@ -434,58 +432,32 @@ class _BossCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pct = (boss.percentHp / 100.0).clamp(0.0, 1.0);
+    final accent = boss.isDefeated ? AppTheme.accent : AppTheme.danger;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
+        color: AppTheme.surface,
         borderRadius: BorderRadius.circular(14),
-        gradient: LinearGradient(
-          colors: boss.isDefeated
-              ? [const Color(0xFF153224), AppTheme.surfaceVariant]
-              : [const Color(0xFF3A1210), const Color(0xFF1C1414)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        border: Border.all(
-          color: boss.isDefeated ? AppTheme.accent : AppTheme.danger,
-          width: 1.5,
-        ),
+        border: Border.all(color: accent.withValues(alpha: 0.6)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(
-                boss.isDefeated ? LucideIcons.trophy : LucideIcons.flame,
-                color: boss.isDefeated ? AppTheme.accent : AppTheme.danger,
-                size: 26,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      boss.isDefeated ? 'BOSS DEFEATED' : 'WEEKLY RAID BOSS',
-                      style: TextStyle(
-                        fontSize: 10,
-                        letterSpacing: 1.2,
-                        fontWeight: FontWeight.bold,
-                        color: boss.isDefeated
-                            ? AppTheme.accent
-                            : AppTheme.danger,
-                      ),
-                    ),
-                    Text(
-                      boss.name,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          Text(
+            boss.isDefeated ? 'RAID CLEARED' : 'WEEKLY RAID BOSS',
+            style: TextStyle(
+              fontSize: 10,
+              letterSpacing: 1.1,
+              fontWeight: FontWeight.w700,
+              color: accent,
+            ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
+          Text(
+            boss.name,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
           Text(
             boss.description,
             style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13),
@@ -495,58 +467,50 @@ class _BossCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'HP: ${boss.currentHp} / ${boss.hp}',
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 12,
-                ),
+                '${boss.currentHp} / ${boss.hp} HP',
+                style:
+                    const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
               ),
               Text(
                 '${boss.percentHp}%',
                 style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 12,
-                  color: boss.isDefeated ? AppTheme.accent : AppTheme.danger,
-                ),
+                    fontWeight: FontWeight.w700, fontSize: 12, color: accent),
               ),
             ],
           ),
           const SizedBox(height: 6),
           ClipRRect(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(6),
             child: LinearProgressIndicator(
               value: pct,
-              minHeight: 12,
-              backgroundColor: AppTheme.background,
-              color: boss.isDefeated ? AppTheme.accent : AppTheme.danger,
+              minHeight: 10,
+              backgroundColor: AppTheme.surfaceVariant,
+              color: accent,
             ),
           ),
           const SizedBox(height: 12),
-          Row(
+          Wrap(
+            spacing: 14,
+            runSpacing: 4,
             children: [
-              const Icon(LucideIcons.star, size: 14, color: AppTheme.secondary),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  'Reward: ${boss.rewardXp} XP  •  ${boss.rewardGold}g',
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppTheme.secondary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                  ),
+              Text(
+                'Reward: ${boss.rewardXp} XP · ${boss.rewardGold}g',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppTheme.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                'Your damage: ${boss.myDamage}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppTheme.textSecondary,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
           ),
-          if (boss.topDealers.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(
-              'Top damage dealt: ${boss.topDealers.first.damage} DMG',
-              style:
-                  const TextStyle(color: AppTheme.textSecondary, fontSize: 11),
-            ),
-          ],
         ],
       ),
     );

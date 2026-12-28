@@ -2,7 +2,7 @@ name: rpg_frontend
 description: "Real Life RPG: Gamified task management and leveling."
 publish_to: 'none'
 
-version: 1.3.0+4
+version: 2.0.0+5
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -49,6 +49,9 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/models/avatar.glb
+    - assets/models/Knight.glb
+    - assets/models/Barbarian.glb
+    - assets/models/Mage.glb
+    - assets/models/Rogue_Hooded.glb
     - assets/images/rpg_logo.png
     - assets/items/
