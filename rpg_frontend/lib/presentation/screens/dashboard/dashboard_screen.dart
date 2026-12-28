@@ -63,8 +63,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
         return Scaffold(
           appBar: AppBar(
-            title:
-                Text(user.name, style: Theme.of(context).textTheme.titleLarge),
+            centerTitle: false,
+            title: Text(
+              user.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
             actions: [
               Container(
                 margin: const EdgeInsets.only(right: 6),
@@ -258,13 +263,20 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         style: Theme.of(context).textTheme.titleLarge),
                     const SizedBox(height: 14),
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: statKeys.map((k) {
                         final v = stats[k] ?? 0;
-                        return StatOrb(
-                          label: k,
-                          value: v,
-                          percentage: maxStatVal > 0 ? v / maxStatVal : 0,
+                        return Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: StatOrb(
+                                label: k,
+                                value: v,
+                                percentage: maxStatVal > 0 ? v / maxStatVal : 0,
+                              ),
+                            ),
+                          ),
                         );
                       }).toList(),
                     ),
@@ -405,12 +417,15 @@ class _MiniMetric extends StatelessWidget {
         children: [
           Icon(icon, size: 16, color: color),
           const SizedBox(height: 4),
-          Text(
-            value,
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 14,
-              color: color,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 14,
+                color: color,
+              ),
             ),
           ),
           Text(

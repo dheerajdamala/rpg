@@ -5,6 +5,7 @@ import 'package:rpg_frontend/core/theme/app_theme.dart';
 import 'package:rpg_frontend/core/utils/friendly_error.dart';
 import 'package:rpg_frontend/presentation/providers/inventory_provider.dart';
 import 'package:rpg_frontend/presentation/providers/user_provider.dart';
+import 'package:rpg_frontend/presentation/widgets/item_artwork.dart';
 
 class InventoryScreen extends ConsumerStatefulWidget {
   const InventoryScreen({super.key});
@@ -161,7 +162,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                         crossAxisCount: 2,
                         crossAxisSpacing: 14,
                         mainAxisSpacing: 14,
-                        childAspectRatio: 0.68,
+                        childAspectRatio: 0.62,
                       ),
                       itemCount: filtered.length,
                       itemBuilder: (context, index) {
@@ -199,24 +200,18 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                                         borderRadius: BorderRadius.vertical(
                                             top: Radius.circular(11)),
                                       ),
-                                      child: item.iconUrl.isEmpty
-                                          ? Icon(_getIconForType(item.type),
-                                              size: 48, color: rarityCol)
-                                          : ClipRRect(
-                                              borderRadius:
-                                                  const BorderRadius.vertical(
-                                                      top: Radius.circular(11)),
-                                              child: Image.network(
-                                                item.iconUrl,
-                                                fit: BoxFit.cover,
-                                                errorBuilder: (_, __, ___) =>
-                                                    Icon(
-                                                        _getIconForType(
-                                                            item.type),
-                                                        size: 48,
-                                                        color: rarityCol),
-                                              ),
-                                            ),
+                                      child: ClipRRect(
+                                        borderRadius:
+                                            const BorderRadius.vertical(
+                                                top: Radius.circular(11)),
+                                        child: ItemArtwork(
+                                          itemId: item.id,
+                                          fallbackUrl: item.iconUrl,
+                                          fallbackIcon:
+                                              _getIconForType(item.type),
+                                          accentColor: rarityCol,
+                                        ),
+                                      ),
                                     ),
                                     Positioned(
                                       top: 6,

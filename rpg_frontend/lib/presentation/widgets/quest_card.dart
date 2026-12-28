@@ -188,42 +188,63 @@ class QuestCard extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  const Icon(LucideIcons.star,
-                      size: 14, color: AppTheme.secondary),
-                  const SizedBox(width: 4),
-                  Text(
-                    '+${quest.xpReward} XP',
-                    style: const TextStyle(
-                      color: AppTheme.secondary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
+                  Expanded(
+                    child: Wrap(
+                      spacing: 10,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(LucideIcons.star,
+                                size: 13, color: AppTheme.secondary),
+                            const SizedBox(width: 3),
+                            Text(
+                              '+${quest.xpReward} XP',
+                              style: const TextStyle(
+                                color: AppTheme.secondary,
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (quest.goldReward > 0)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.monetization_on,
+                                  size: 13, color: AppTheme.secondary),
+                              const SizedBox(width: 2),
+                              Text(
+                                '+${quest.goldReward}g',
+                                style: const TextStyle(
+                                  color: AppTheme.secondary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(LucideIcons.clock,
+                                size: 12, color: AppTheme.textSecondary),
+                            const SizedBox(width: 3),
+                            Text(
+                              _formatTimeLeft(quest.dueDate),
+                              style: const TextStyle(
+                                  color: AppTheme.textSecondary, fontSize: 11),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
-                  if (quest.goldReward > 0) ...[
-                    const SizedBox(width: 10),
-                    const Icon(Icons.monetization_on,
-                        size: 14, color: AppTheme.secondary),
-                    const SizedBox(width: 2),
-                    Text(
-                      '+${quest.goldReward}g',
-                      style: const TextStyle(
-                        color: AppTheme.secondary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(width: 10),
-                  const Icon(LucideIcons.clock,
-                      size: 13, color: AppTheme.textSecondary),
-                  const SizedBox(width: 3),
-                  Text(
-                    _formatTimeLeft(quest.dueDate),
-                    style: const TextStyle(
-                        color: AppTheme.textSecondary, fontSize: 11),
-                  ),
-                  const Spacer(),
                   if (onDelete != null)
                     IconButton(
                       tooltip: 'Abandon Quest',

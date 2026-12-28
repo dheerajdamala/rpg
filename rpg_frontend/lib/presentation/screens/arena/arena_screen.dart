@@ -107,24 +107,27 @@ class _ArenaScreenState extends ConsumerState<ArenaScreen> {
               rankAsync.maybeWhen(
                 data: (rank) => _SectionCard(
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
-                      _RankStat(
-                        label: 'ALL-TIME RANK',
-                        value: '#${rank.allTimeRank}',
-                        color: AppTheme.secondary,
+                      Expanded(
+                        child: _RankStat(
+                          label: 'ALL-TIME RANK',
+                          value: '#${rank.allTimeRank}',
+                          color: AppTheme.secondary,
+                        ),
                       ),
                       Container(
                         width: 1,
                         height: 36,
                         color: AppTheme.textSecondary.withValues(alpha: 0.2),
                       ),
-                      _RankStat(
-                        label: 'WEEKLY RANK',
-                        value: rank.weeklyRank != null
-                            ? '#${rank.weeklyRank}'
-                            : '—',
-                        color: AppTheme.accent,
+                      Expanded(
+                        child: _RankStat(
+                          label: 'WEEKLY RANK',
+                          value: rank.weeklyRank != null
+                              ? '#${rank.weeklyRank}'
+                              : '—',
+                          color: AppTheme.accent,
+                        ),
                       ),
                     ],
                   ),
@@ -138,36 +141,48 @@ class _ArenaScreenState extends ConsumerState<ArenaScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text('Hall of Heroes',
                             style: Theme.of(context).textTheme.titleLarge),
-                        SegmentedButton<bool>(
-                          segments: const [
-                            ButtonSegment(value: true, label: Text('Week')),
-                            ButtonSegment(value: false, label: Text('All')),
-                          ],
-                          selected: {_showWeekly},
-                          onSelectionChanged: (sel) {
-                            setState(() => _showWeekly = sel.first);
-                          },
-                          style: ButtonStyle(
-                            visualDensity: VisualDensity.compact,
-                            backgroundColor:
-                                WidgetStateProperty.resolveWith((states) {
-                              if (states.contains(WidgetState.selected)) {
-                                return AppTheme.secondary;
-                              }
-                              return AppTheme.surface;
-                            }),
-                            foregroundColor:
-                                WidgetStateProperty.resolveWith((states) {
-                              if (states.contains(WidgetState.selected)) {
-                                return Colors.black;
-                              }
-                              return AppTheme.textSecondary;
-                            }),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: SegmentedButton<bool>(
+                            segments: const [
+                              ButtonSegment(
+                                value: true,
+                                label: Text('This Week'),
+                                icon: Icon(LucideIcons.calendar, size: 14),
+                              ),
+                              ButtonSegment(
+                                value: false,
+                                label: Text('All Time'),
+                                icon: Icon(LucideIcons.crown, size: 14),
+                              ),
+                            ],
+                            selected: {_showWeekly},
+                            onSelectionChanged: (sel) {
+                              setState(() => _showWeekly = sel.first);
+                            },
+                            style: ButtonStyle(
+                              visualDensity: VisualDensity.compact,
+                              backgroundColor:
+                                  WidgetStateProperty.resolveWith((states) {
+                                if (states.contains(WidgetState.selected)) {
+                                  return AppTheme.secondary;
+                                }
+                                return AppTheme.surface;
+                              }),
+                              foregroundColor:
+                                  WidgetStateProperty.resolveWith((states) {
+                                if (states.contains(WidgetState.selected)) {
+                                  return Colors.black;
+                                }
+                                return AppTheme.textSecondary;
+                              }),
+                            ),
                           ),
                         ),
                       ],
@@ -511,12 +526,15 @@ class _BossCard extends StatelessWidget {
             children: [
               const Icon(LucideIcons.star, size: 14, color: AppTheme.secondary),
               const SizedBox(width: 4),
-              Text(
-                'Reward: ${boss.rewardXp} XP  •  ${boss.rewardGold}g',
-                style: const TextStyle(
-                  color: AppTheme.secondary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
+              Expanded(
+                child: Text(
+                  'Reward: ${boss.rewardXp} XP  •  ${boss.rewardGold}g',
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppTheme.secondary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ],

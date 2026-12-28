@@ -8,6 +8,7 @@ import 'package:rpg_frontend/data/models/shop_item.dart';
 import 'package:rpg_frontend/presentation/providers/arena_provider.dart';
 import 'package:rpg_frontend/presentation/providers/inventory_provider.dart';
 import 'package:rpg_frontend/presentation/providers/outfit_provider.dart';
+import 'package:rpg_frontend/presentation/widgets/item_artwork.dart';
 
 class CharacterScreen extends ConsumerStatefulWidget {
   const CharacterScreen({super.key});
@@ -565,8 +566,9 @@ class _CharacterScreenState extends ConsumerState<CharacterScreen> {
       children: [
         Expanded(
           child: Container(
+            width: double.infinity,
             decoration: BoxDecoration(
-              color: AppTheme.surfaceVariant,
+              color: const Color(0xFF0D100C),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
                 color: hasItem
@@ -575,12 +577,22 @@ class _CharacterScreenState extends ConsumerState<CharacterScreen> {
                 width: hasItem ? 1.8 : 1.0,
               ),
             ),
-            child: Center(
-              child: Icon(
-                icon,
-                color: hasItem ? AppTheme.accent : AppTheme.textSecondary,
-                size: 26,
-              ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: hasItem
+                  ? ItemArtwork(
+                      itemId: item.id,
+                      fallbackUrl: item.iconUrl,
+                      fallbackIcon: icon,
+                      accentColor: AppTheme.accent,
+                    )
+                  : Center(
+                      child: Icon(
+                        icon,
+                        color: AppTheme.textSecondary,
+                        size: 26,
+                      ),
+                    ),
             ),
           ),
         ),
