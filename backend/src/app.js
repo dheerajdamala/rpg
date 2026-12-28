@@ -44,6 +44,47 @@ app.get('/health', (req, res) => {
   res.json({ status: 'ok', game: 'Real Life RPG', version: '1.0.0' });
 });
 
+// App update metadata (public) — checks env vars or latest GitHub Release
+app.get('/api/app/version', async (req, res) => {
+  try {
+    const envVersion = process.env.APP_LATEST_VERSION;
+    const envUrl = process.env.APP_APK_URL;
+    if (envVersion && envUrl) {
+      return res.json({
+        version: envVersion,
+        buildNumber: Number(process.env.APP_LATEST_BUILD || 1),
+        apkUrl: envUrl,
+        notes: process.env.APP_RELEASE_NOTES || 'Bug fixes and improvements.',
+      });
+    }
+
+    const axios = require('axios');
+    const repo = process.env.GITHUB_REPO || 'dheerajdamala/rpg';
+    const { data } = await axios.get(`https://api.github.com/repos/${repo}/releases/latest`, {
+      timeout: 8000,
+      headers: { Accept: 'application/vnd.github+json' },
+    });
+    const tag = String(data.tag_name || '1.0.0').replace(/^v/i, '');
+    const [verPart, buildPart] = tag.split('+');
+    const apkAsset = (data.assets || []).find(a =>
+      String(a.name || '').toLowerCase().endsWith('.apk')
+    );
+    return res.json({
+      version: verPart || '1.0.0',
+      buildNumber: Number(buildPart || 1),
+      apkUrl: apkAsset ? apkAsset.browser_download_url : '',
+      notes: data.body || 'Bug fixes and improvements.',
+    });
+  } catch (_) {
+    return res.json({
+      version: '1.0.0',
+      buildNumber: 1,
+      apkUrl: '',
+      notes: 'You are on the latest available version.',
+    });
+  }
+});
+
 // Public routes
 app.use('/api/auth', authRoutes);
 

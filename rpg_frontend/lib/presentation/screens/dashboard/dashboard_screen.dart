@@ -7,6 +7,7 @@ import 'package:rpg_frontend/presentation/widgets/hp_bar.dart';
 import 'package:rpg_frontend/presentation/widgets/stat_orb.dart';
 import 'package:rpg_frontend/presentation/providers/auth_provider.dart';
 import 'package:rpg_frontend/core/theme/app_theme.dart';
+import 'package:rpg_frontend/services/app_updater.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
 class DashboardScreen extends ConsumerWidget {
@@ -59,6 +60,11 @@ class DashboardScreen extends ConsumerWidget {
                     ),
                   ],
                 ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.system_update, color: AppTheme.accent),
+                tooltip: 'Check for Updates',
+                onPressed: () => AppUpdater.checkAndPrompt(context),
               ),
               IconButton(
                 icon: const Icon(LucideIcons.logOut, color: AppTheme.danger),
