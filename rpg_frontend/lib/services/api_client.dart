@@ -8,7 +8,7 @@ final apiClientProvider = Provider<Dio>((ref) {
   final dio = Dio(BaseOptions(
     baseUrl: const String.fromEnvironment(
       'API_URL',
-      defaultValue: 'https://rpg-backend.onrender.com/api',
+      defaultValue: 'https://rpg-backend-kk4r.onrender.com/api',
     ),
     connectTimeout: const Duration(seconds: 10),
     receiveTimeout: const Duration(seconds: 10),
