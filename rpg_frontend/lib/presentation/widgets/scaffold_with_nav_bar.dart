@@ -45,7 +45,12 @@ class ScaffoldWithNavBar extends StatelessWidget {
           NavigationDestination(
             icon: Icon(Icons.backpack_outlined),
             selectedIcon: Icon(Icons.backpack),
-            label: 'Inventory',
+            label: 'Shop',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.emoji_events_outlined),
+            selectedIcon: Icon(Icons.emoji_events),
+            label: 'Arena',
           ),
         ],
       ),

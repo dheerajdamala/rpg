@@ -8,12 +8,14 @@ class QuestCard extends StatelessWidget {
   final QuestTask quest;
   final VoidCallback onComplete;
   final VoidCallback onFail;
+  final VoidCallback? onDelete;
 
   const QuestCard({
     super.key,
     required this.quest,
     required this.onComplete,
     required this.onFail,
+    this.onDelete,
   });
 
   Color _getDifficultyColor() {
@@ -25,7 +27,7 @@ class QuestCard extends StatelessWidget {
       case 'hard':
         return Colors.orange;
       case 'epic':
-        return AppTheme.primary;
+        return const Color(0xFFB066FF);
       default:
         return Colors.grey;
     }
@@ -53,7 +55,7 @@ class QuestCard extends StatelessWidget {
     final diffColor = _getDifficultyColor();
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 16),
+      margin: const EdgeInsets.only(bottom: 14),
       child: Dismissible(
         key: Key(quest.id),
         background: _buildSwipeBackground(
@@ -89,12 +91,15 @@ class QuestCard extends StatelessWidget {
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(
-                color: quest.isCompleted
-                    ? AppTheme.accent
-                    : (quest.isFailed ? AppTheme.danger : Colors.transparent),
-                width: 2),
+              color: quest.isCompleted
+                  ? AppTheme.accent
+                  : (quest.isFailed
+                      ? AppTheme.danger
+                      : diffColor.withValues(alpha: 0.25)),
+              width: quest.isCompleted || quest.isFailed ? 2 : 1,
+            ),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.3),
@@ -103,109 +108,161 @@ class QuestCard extends StatelessWidget {
               ),
             ],
           ),
-          padding: const EdgeInsets.all(16),
-          child: Row(
+          padding: const EdgeInsets.all(14),
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Icon & Difficulty Indicator
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: diffColor.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: diffColor.withValues(alpha: 0.5)),
-                ),
-                child: Icon(_getCategoryIcon(), color: diffColor),
-              ),
-              const SizedBox(width: 16),
-
-              // Quest Details
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: diffColor.withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(10),
+                      border:
+                          Border.all(color: diffColor.withValues(alpha: 0.45)),
+                    ),
+                    child: Icon(_getCategoryIcon(), color: diffColor, size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Text(
-                            quest.title,
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                quest.title,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleMedium
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                      decoration:
+                                          quest.isCompleted || quest.isFailed
+                                              ? TextDecoration.lineThrough
+                                              : null,
+                                      color: quest.isCompleted
+                                          ? AppTheme.accent
+                                          : (quest.isFailed
+                                              ? AppTheme.danger
+                                              : Colors.white),
+                                    ),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: diffColor.withValues(alpha: 0.2),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                quest.difficulty.toUpperCase(),
+                                style: TextStyle(
+                                    color: diffColor,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (quest.description.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            quest.description,
                             style: Theme.of(context)
                                 .textTheme
-                                .titleMedium
-                                ?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                  decoration:
-                                      quest.isCompleted || quest.isFailed
-                                          ? TextDecoration.lineThrough
-                                          : null,
-                                  color: quest.isCompleted
-                                      ? AppTheme.accent
-                                      : (quest.isFailed
-                                          ? AppTheme.danger
-                                          : Colors.white),
-                                ),
+                                .bodySmall
+                                ?.copyWith(color: AppTheme.textSecondary),
                           ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: diffColor.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            quest.difficulty.toUpperCase(),
-                            style: TextStyle(
-                                color: diffColor,
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold),
-                          ),
-                        ),
+                        ],
                       ],
                     ),
-                    const SizedBox(height: 6),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const Icon(LucideIcons.star,
+                      size: 14, color: AppTheme.secondary),
+                  const SizedBox(width: 4),
+                  Text(
+                    '+${quest.xpReward} XP',
+                    style: const TextStyle(
+                      color: AppTheme.secondary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  if (quest.goldReward > 0) ...[
+                    const SizedBox(width: 10),
+                    const Icon(Icons.monetization_on,
+                        size: 14, color: AppTheme.secondary),
+                    const SizedBox(width: 2),
                     Text(
-                      quest.description,
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodySmall
-                          ?.copyWith(color: AppTheme.textSecondary),
-                    ),
-                    const SizedBox(height: 12),
-
-                    // Rewards row
-                    Row(
-                      children: [
-                        const Icon(LucideIcons.star,
-                            size: 14, color: AppTheme.secondary),
-                        const SizedBox(width: 4),
-                        Text('+${quest.xpReward} XP',
-                            style: const TextStyle(
-                                color: AppTheme.secondary,
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold)),
-                        const SizedBox(width: 16),
-                        const Icon(LucideIcons.clock,
-                            size: 14, color: AppTheme.textSecondary),
-                        const SizedBox(width: 4),
-                        Text(
-                          _formatTimeLeft(quest.dueDate),
-                          style: const TextStyle(
-                              color: AppTheme.textSecondary, fontSize: 12),
-                        ),
-                      ],
+                      '+${quest.goldReward}g',
+                      style: const TextStyle(
+                        color: AppTheme.secondary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ],
-                ),
+                  const SizedBox(width: 10),
+                  const Icon(LucideIcons.clock,
+                      size: 13, color: AppTheme.textSecondary),
+                  const SizedBox(width: 3),
+                  Text(
+                    _formatTimeLeft(quest.dueDate),
+                    style: const TextStyle(
+                        color: AppTheme.textSecondary, fontSize: 11),
+                  ),
+                  const Spacer(),
+                  if (onDelete != null)
+                    IconButton(
+                      tooltip: 'Abandon Quest',
+                      visualDensity: VisualDensity.compact,
+                      constraints:
+                          const BoxConstraints(minWidth: 32, minHeight: 32),
+                      padding: EdgeInsets.zero,
+                      icon: const Icon(LucideIcons.trash2,
+                          size: 16, color: AppTheme.textSecondary),
+                      onPressed: onDelete,
+                    ),
+                  IconButton(
+                    tooltip: 'Mark Failed',
+                    visualDensity: VisualDensity.compact,
+                    constraints:
+                        const BoxConstraints(minWidth: 32, minHeight: 32),
+                    padding: EdgeInsets.zero,
+                    icon: const Icon(LucideIcons.xCircle,
+                        size: 18, color: AppTheme.danger),
+                    onPressed: onFail,
+                  ),
+                  IconButton(
+                    tooltip: 'Complete Quest',
+                    visualDensity: VisualDensity.compact,
+                    constraints:
+                        const BoxConstraints(minWidth: 32, minHeight: 32),
+                    padding: EdgeInsets.zero,
+                    icon: const Icon(LucideIcons.checkCircle2,
+                        size: 20, color: AppTheme.accent),
+                    onPressed: onComplete,
+                  ),
+                ],
               ),
             ],
           ),
         ),
       ),
-    ).animate().fadeIn(duration: 400.ms).slideY(
-        begin: 0.1, end: 0, duration: 400.ms, curve: Curves.easeOutQuad);
+    ).animate().fadeIn(duration: 350.ms).slideY(
+        begin: 0.08, end: 0, duration: 350.ms, curve: Curves.easeOutQuad);
   }
 
   String _formatTimeLeft(DateTime dueDate) {
@@ -225,14 +282,14 @@ class QuestCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: color,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 24),
       alignment: alignment,
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, color: Colors.white, size: 28),
+          Icon(icon, color: Colors.white, size: 26),
           const SizedBox(height: 4),
           Text(label,
               style: const TextStyle(

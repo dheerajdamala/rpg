@@ -2,7 +2,8 @@ class ShopItem {
   final String id;
   final String name;
   final String description;
-  final String type; // head, chest, legs, weapon
+  final String type; // head, chest, legs, feet, weapon
+  final String rarity; // common, uncommon, rare, epic, legendary
   final int cost;
   final int requiredLevel;
   final Map<String, int> statBoosts;
@@ -15,6 +16,7 @@ class ShopItem {
     required this.name,
     required this.description,
     required this.type,
+    this.rarity = 'common',
     required this.cost,
     required this.requiredLevel,
     required this.statBoosts,
@@ -29,6 +31,7 @@ class ShopItem {
       name: json['name'] ?? '',
       description: json['description'] ?? '',
       type: json['slot'] ?? json['type'] ?? 'misc',
+      rarity: json['rarity'] ?? 'common',
       cost: json['cost'] ?? json['price'] ?? 0,
       requiredLevel: json['requiredLevel'] ?? json['unlockLevel'] ?? 1,
       statBoosts: _parseStats(json['statBoosts'] ?? json['statsBonus']),
@@ -59,6 +62,7 @@ class ShopItem {
       name: name,
       description: description,
       type: type,
+      rarity: rarity,
       cost: cost,
       requiredLevel: requiredLevel,
       statBoosts: statBoosts,

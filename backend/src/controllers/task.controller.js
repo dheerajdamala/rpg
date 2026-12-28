@@ -1,24 +1,23 @@
 const { v4: uuidv4 } = require('uuid');
-const { db, rtdb } = require('../config/firebase');
+const { admin, db, rtdb } = require('../config/firebase');
 const { logger } = require('../config/logger');
 const {
   calculateXP, calculateGold, getStatGains,
-  getLevelFromXP, xpForLevel,
+  getLevelFromXP, xpForLevel, totalXpForLevel,
 } = require('../services/xpService');
 const {
   getMissedHpPenalty, applyHpChange, isDefeated, HP_RECOVERY, getMaxHp,
 } = require('../services/hpService');
 const { updateStreak } = require('../services/streakService');
-const { checkLevelRewards, checkStreakRewards } = require('../services/rewardService');
+const { checkLevelRewards, checkStreakRewards, grantAchievement } = require('../services/rewardService');
 const { ensureUserProfile } = require('../services/profileService');
+const { getWeekKey } = require('../services/weekKey');
 
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-
-const getWeekKey = () => {
-  const now = new Date();
-  const jan1 = new Date(now.getFullYear(), 0, 1);
-  const week = Math.ceil(((now - jan1) / 86400000 + jan1.getDay() + 1) / 7);
-  return `${now.getFullYear()}_${week}`;
+const BOSS_DAMAGE = {
+  easy: 10,
+  medium: 25,
+  hard: 50,
+  epic: 100,
 };
 
 // ─── GET /api/tasks ───────────────────────────────────────────────────────────
@@ -158,6 +157,7 @@ const completeTask = async (req, res, next) => {
     const oldLevel = getLevelFromXP(user.totalXp || 0);
     const newLevel = getLevelFromXP(newTotalXp);
     const leveledUp = newLevel > oldLevel;
+    const xpIntoLevel = Math.max(0, newTotalXp - totalXpForLevel(newLevel));
 
     // HP recovery
     const newMaxHp = getMaxHp(newLevel);
@@ -170,19 +170,59 @@ const completeTask = async (req, res, next) => {
     newStats[statGains.primary] = (newStats[statGains.primary] || 0) + statGains.primaryGain;
     newStats[statGains.secondary] = (newStats[statGains.secondary] || 0) + statGains.secondaryGain;
 
-    // Reward check — level-up rewards + streak milestone rewards
-    const levelRewards = newLevel > (user.level || 1)
-      ? await checkLevelRewards(uid, user.level || 1, newLevel)
+    // Weekly XP tracking (resets cleanly each week)
+    const weekKey = getWeekKey();
+    const currentWeeklyXp = user.weeklyXpKey === weekKey ? (user.weeklyXp || 0) : 0;
+    const newWeeklyXp = currentWeeklyXp + xpEarned;
+
+    // Reward check — level-up rewards + streak milestone rewards + first quest
+    const levelRewards = leveledUp
+      ? await checkLevelRewards(uid, oldLevel, newLevel)
       : [];
     const streakReward = milestoneBonusHp
       ? await checkStreakRewards(uid, newStreak)
       : null;
+    const firstQuestReward = !(user.achievements || []).includes('first_quest')
+      ? await grantAchievement(uid, 'first_quest')
+      : null;
     const newRewards = [
       ...levelRewards.map(r => r.message),
       ...(streakReward ? [streakReward.message] : []),
+      ...(firstQuestReward ? [firstQuestReward.message] : []),
     ];
 
-    // Batch write
+    // Deal damage to active weekly boss if one exists
+    let bossDamage = 0;
+    let bossDefeated = false;
+    let bossName = null;
+    try {
+      const bossId = `boss_week_${weekKey}`;
+      const bossRef = db.collection('boss_events').doc(bossId);
+      const bossDoc = await bossRef.get();
+      if (bossDoc.exists && !bossDoc.data().resolved) {
+        const boss = bossDoc.data();
+        bossName = boss.name;
+        const rawDmg = BOSS_DAMAGE[task.difficulty] || 20;
+        const currentBossHp = Number(boss.currentHp ?? boss.hp ?? 0);
+        if (currentBossHp > 0) {
+          bossDamage = rawDmg;
+          const nextBossHp = Math.max(0, currentBossHp - rawDmg);
+          bossDefeated = nextBossHp === 0;
+          const prevParticipantDmg = Number(boss.participants?.[uid] || 0);
+          await bossRef.update({
+            currentHp: nextBossHp,
+            [`participants.${uid}`]: prevParticipantDmg + rawDmg,
+          });
+          try {
+            await rtdb.ref(`boss_events/${bossId}/hp`).set(nextBossHp);
+          } catch (_) {}
+        }
+      }
+    } catch (bossErr) {
+      logger.warn(`Boss damage skipped: ${bossErr.message}`);
+    }
+
+    // Batch write (use FieldValue.increment / arrayUnion so rewardService updates are never overwritten)
     const batch = db.batch();
 
     batch.update(taskRef, {
@@ -190,39 +230,48 @@ const completeTask = async (req, res, next) => {
       completedAt: new Date().toISOString(),
     });
 
-    batch.update(userRef, {
+    const userUpdates = {
       totalXp: newTotalXp,
-      xp: newTotalXp,
+      xp: xpIntoLevel,
       xpToNextLevel: xpForLevel(newLevel),
       level: newLevel,
       hp: newHp,
       maxHp: newMaxHp,
-      gold: (user.gold || 0) + goldEarned,
+      gold: admin.firestore.FieldValue.increment(goldEarned),
+      weeklyXp: newWeeklyXp,
+      weeklyXpKey: weekKey,
       streakDays: newStreak,
       longestStreak: Math.max(user.longestStreak || 0, newStreak),
-      lastActiveDate: new Date().toDateString(),
+      // Keep lastActiveDate in YYYY-MM-DD format matching streakService.js
+      lastActiveDate: new Date().toISOString().split('T')[0],
       stats: newStats,
-      ...(newRewards.length > 0 && {
-        achievements: [...(user.achievements || []), ...newRewards],
-      }),
-    });
+    };
+
+    if (newRewards.length > 0) {
+      userUpdates.achievements = admin.firestore.FieldValue.arrayUnion(...newRewards);
+    }
+
+    batch.update(userRef, userUpdates);
 
     await batch.commit();
 
     // Write to Firebase Realtime DB for live leaderboard
-    const weekKey = getWeekKey();
     try {
-      await rtdb.ref(`users/${uid}/xp`).set(newTotalXp);
-      await rtdb.ref(`users/${uid}/hp`).set(newHp);
+      await rtdb.ref(`users/${uid}`).update({
+        xp: xpIntoLevel,
+        totalXp: newTotalXp,
+        level: newLevel,
+        hp: newHp,
+      });
       await rtdb.ref(`leaderboard/weekly/${weekKey}/${uid}`).set({
         name: user.name,
-        xpEarned: (user.weeklyXp || 0) + xpEarned,
+        xpEarned: newWeeklyXp,
         level: newLevel,
         avatarUrl: user.avatarUrl || '',
       });
     } catch (_) { /* RTDB optional, don't block */ }
 
-    logger.info(`Quest completed: ${id} by ${uid} | +${xpEarned} XP | Level ${newLevel}`);
+    logger.info(`Quest completed: ${id} by ${uid} | +${xpEarned} XP | Level ${newLevel} | Boss dmg ${bossDamage}`);
 
     res.json({
       message: '⚔️ Quest complete! XP earned!',
@@ -235,6 +284,9 @@ const completeTask = async (req, res, next) => {
       streakBroken,
       statGains,
       newRewards,
+      bossDamage,
+      bossDefeated,
+      bossName,
     });
   } catch (error) {
     next(error);

@@ -1,14 +1,6 @@
 const { rtdb, db } = require('../config/firebase');
-const { logger } = require('../config/logger');
-
-// ─── Helper ───────────────────────────────────────────────────────────────────
-
-const getWeekKey = () => {
-  const now = new Date();
-  const jan1 = new Date(now.getFullYear(), 0, 1);
-  const week = Math.ceil(((now - jan1) / 86400000 + jan1.getDay() + 1) / 7);
-  return `${now.getFullYear()}_${week}`;
-};
+const { ensureUserProfile } = require('../services/profileService');
+const { getWeekKey } = require('../services/weekKey');
 
 // ─── GET /api/leaderboard/weekly ──────────────────────────────────────────────
 
@@ -93,17 +85,18 @@ const getBossLeaderboard = async (req, res, next) => {
       .sort((a, b) => b.damage - a.damage);
 
     // Get live HP from RTDB
-    let liveHp = boss.hp;
+    let liveHp = Number(boss.currentHp ?? boss.hp ?? 0);
     try {
       const snap = await rtdb.ref(`boss_events/${bossId}/hp`).get();
-      if (snap.exists()) liveHp = snap.val();
+      if (snap.exists()) liveHp = Number(snap.val());
     } catch (_) {}
 
+    const maxHp = Math.max(1, Number(boss.hp || 1));
     res.json({
       boss: {
         ...boss,
         currentHp: liveHp,
-        percentHp: Math.round((liveHp / boss.hp) * 100),
+        percentHp: Math.max(0, Math.min(100, Math.round((liveHp / maxHp) * 100))),
       },
       topDamageDealer: sorted.slice(0, 10),
     });
@@ -120,8 +113,7 @@ const getMyRank = async (req, res, next) => {
     const weekKey = getWeekKey();
 
     // All-time rank (approximate via XP comparison)
-    const userDoc = await db.collection('users').doc(uid).get();
-    const user = userDoc.data();
+    const user = await ensureUserProfile({ uid, email: req.user.email });
 
     const higherXpCount = await db.collection('users')
       .where('totalXp', '>', user.totalXp || 0)

@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:rpg_frontend/core/theme/app_theme.dart';
+import 'package:rpg_frontend/services/api_client.dart';
 
 class AppUpdateInfo {
   final String latestVersion;
@@ -47,11 +48,6 @@ class AppUpdateInfo {
 class AppUpdater {
   static const _channel = MethodChannel('com.realliferpg.app_updater');
 
-  static const _defaultApiBase = String.fromEnvironment(
-    'API_URL',
-    defaultValue: 'https://rpg-backend-kk4r.onrender.com/api',
-  );
-
   static Future<AppUpdateInfo?> checkForUpdate() async {
     if (!Platform.isAndroid) return null;
 
@@ -65,7 +61,7 @@ class AppUpdater {
       receiveTimeout: const Duration(seconds: 10),
     ));
 
-    final response = await dio.get('$_defaultApiBase/app/version');
+    final response = await dio.get('$kDefaultApiUrl/app/version');
     final data = Map<String, dynamic>.from(response.data ?? {});
 
     return AppUpdateInfo(

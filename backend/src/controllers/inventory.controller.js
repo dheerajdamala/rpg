@@ -90,6 +90,28 @@ const getShop = async (req, res, next) => {
       };
     });
 
+    // Also include owned starter/reward items not listed in the shop catalog
+    for (const [ownedId, ownedData] of ownedMap.entries()) {
+      if (!SHOP_CATALOG[ownedId]) {
+        catalogItems.unshift({
+          id: ownedData.id || ownedId,
+          name: ownedData.name || ownedId,
+          type: ownedData.type || 'misc',
+          rarity: ownedData.rarity || 'common',
+          slot: ownedData.slot || ownedData.type || 'weapon',
+          description: ownedData.description || 'Special reward item.',
+          iconUrl: ownedData.iconUrl || '',
+          statsBonus: ownedData.statsBonus || {},
+          price: 0,
+          unlockLevel: 1,
+          owned: true,
+          isEquipped: Boolean(ownedData.isEquipped),
+          affordable: true,
+          locked: false,
+        });
+      }
+    }
+
     res.json({ items: catalogItems, userGold: user.gold });
   } catch (error) {
     next(error);
@@ -109,49 +131,57 @@ const purchaseItem = async (req, res, next) => {
 
     const item = SHOP_CATALOG[itemId];
     const userRef = db.collection('users').doc(uid);
-    const user = await ensureUserProfile({ uid, email: req.user.email });
-
-    // Level check
-    if ((user.level || 1) < item.unlockLevel) {
-      return res.status(403).json({
-        error: `Requires Level ${item.unlockLevel}. You are Level ${user.level || 1}.`,
-      });
-    }
-
-    // Already owned?
-    const existingItem = await db.collection('inventory').doc(uid).collection('items').doc(itemId).get();
-    if (existingItem.exists) {
-      return res.status(409).json({ error: 'You already own this item.' });
-    }
-
-    // Gold check
-    if ((user.gold || 0) < item.price) {
-      return res.status(400).json({
-        error: `Not enough gold. Need ${item.price}g, you have ${user.gold || 0}g.`,
-      });
-    }
-
-    const batch = db.batch();
-
-    // Deduct gold
-    batch.update(userRef, { gold: user.gold - item.price });
-
-    // Add to inventory
     const inventoryRef = db.collection('inventory').doc(uid).collection('items').doc(itemId);
-    batch.set(inventoryRef, {
-      ...item,
-      isEquipped: false,
-      obtainedAt: new Date().toISOString(),
-      source: 'shop',
+    await ensureUserProfile({ uid, email: req.user.email });
+
+    // Atomic transaction prevents double-buy races and negative gold
+    const result = await db.runTransaction(async (tx) => {
+      const [userDoc, existingItem] = await Promise.all([
+        tx.get(userRef),
+        tx.get(inventoryRef),
+      ]);
+      if (!userDoc.exists) {
+        return { status: 404, error: 'User profile not found.' };
+      }
+      const user = userDoc.data();
+      const userLevel = user.level || 1;
+      if (userLevel < item.unlockLevel) {
+        return {
+          status: 403,
+          error: `Requires Level ${item.unlockLevel}. You are Level ${userLevel}.`,
+        };
+      }
+      if (existingItem.exists) {
+        return { status: 409, error: 'You already own this item.' };
+      }
+      const currentGold = user.gold || 0;
+      if (currentGold < item.price) {
+        return {
+          status: 400,
+          error: `Not enough gold. Need ${item.price}g, you have ${currentGold}g.`,
+        };
+      }
+
+      const remainingGold = currentGold - item.price;
+      tx.update(userRef, { gold: remainingGold });
+      tx.set(inventoryRef, {
+        ...item,
+        isEquipped: false,
+        obtainedAt: new Date().toISOString(),
+        source: 'shop',
+      });
+      return { status: 200, remainingGold };
     });
 
-    await batch.commit();
+    if (result.error) {
+      return res.status(result.status).json({ error: result.error });
+    }
 
     logger.info(`${uid} purchased ${item.name} for ${item.price}g`);
     res.json({
       message: `🛒 Purchased ${item.name}!`,
       item,
-      remainingGold: user.gold - item.price,
+      remainingGold: result.remainingGold,
     });
   } catch (error) {
     next(error);

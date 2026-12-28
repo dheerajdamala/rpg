@@ -3,13 +3,15 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+const String kDefaultApiUrl = String.fromEnvironment(
+  'API_URL',
+  defaultValue: 'https://rpg-backend-kk4r.onrender.com/api',
+);
+
 // Provider for the API Client
 final apiClientProvider = Provider<Dio>((ref) {
   final dio = Dio(BaseOptions(
-    baseUrl: const String.fromEnvironment(
-      'API_URL',
-      defaultValue: 'https://rpg-backend-kk4r.onrender.com/api',
-    ),
+    baseUrl: kDefaultApiUrl,
     connectTimeout: const Duration(seconds: 10),
     receiveTimeout: const Duration(seconds: 10),
     headers: {

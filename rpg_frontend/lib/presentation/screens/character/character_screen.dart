@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:rpg_frontend/core/theme/app_theme.dart';
 import 'package:rpg_frontend/data/models/shop_item.dart';
+import 'package:rpg_frontend/presentation/providers/arena_provider.dart';
 import 'package:rpg_frontend/presentation/providers/inventory_provider.dart';
 import 'package:rpg_frontend/presentation/providers/outfit_provider.dart';
 
@@ -263,6 +264,7 @@ class _CharacterScreenState extends ConsumerState<CharacterScreen> {
   @override
   Widget build(BuildContext context) {
     final shopItems = ref.watch(shopProvider).value ?? const <ShopItem>[];
+    final characterData = ref.watch(characterDataProvider).value;
     ShopItem? equippedForSlot(String slot) {
       for (final item in shopItems) {
         if (item.isEquipped && item.type == slot) return item;
@@ -453,12 +455,12 @@ class _CharacterScreenState extends ConsumerState<CharacterScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   Expanded(
                     child: GridView.count(
                       crossAxisCount: 4,
-                      mainAxisSpacing: 12,
-                      crossAxisSpacing: 12,
+                      mainAxisSpacing: 10,
+                      crossAxisSpacing: 10,
                       children: [
                         _buildEquipSlot('Head', LucideIcons.hardHat,
                             equippedForSlot('head')),
@@ -471,6 +473,62 @@ class _CharacterScreenState extends ConsumerState<CharacterScreen> {
                       ],
                     ),
                   ),
+                  if (characterData != null &&
+                      characterData.uploadedOutfits.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Scanned Outfits',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    SizedBox(
+                      height: 36,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: characterData.uploadedOutfits.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 8),
+                        itemBuilder: (ctx, i) {
+                          final outfit = characterData.uploadedOutfits[i];
+                          final isEquipped = outfit.id ==
+                              characterData.equippedUploadedOutfit;
+                          return ActionChip(
+                            label: Text(
+                              outfit.name,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: isEquipped
+                                    ? Colors.black
+                                    : AppTheme.textPrimary,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            backgroundColor: isEquipped
+                                ? AppTheme.accent
+                                : AppTheme.surfaceVariant,
+                            onPressed: isEquipped
+                                ? null
+                                : () async {
+                                    await ref
+                                        .read(outfitRepositoryProvider)
+                                        .equipUploadedOutfit(outfit.id);
+                                    if (!ctx.mounted) return;
+                                    ScaffoldMessenger.of(ctx).showSnackBar(
+                                      SnackBar(
+                                        content:
+                                            Text('${outfit.name} equipped!'),
+                                        backgroundColor: AppTheme.accent,
+                                      ),
+                                    );
+                                  },
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

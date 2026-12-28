@@ -1,15 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons/lucide_icons.dart';
 import 'package:rpg_frontend/core/theme/app_theme.dart';
 import 'package:rpg_frontend/core/utils/friendly_error.dart';
 import 'package:rpg_frontend/data/models/quest_task.dart';
 import 'package:rpg_frontend/presentation/providers/quest_provider.dart';
 import 'package:rpg_frontend/presentation/widgets/quest_card.dart';
-import 'package:lucide_icons/lucide_icons.dart';
 
-class QuestsScreen extends ConsumerWidget {
+class QuestsScreen extends ConsumerStatefulWidget {
   const QuestsScreen({super.key});
 
+  @override
+  ConsumerState<QuestsScreen> createState() => _QuestsScreenState();
+}
+
+class _QuestsScreenState extends ConsumerState<QuestsScreen> {
   static const _categories = [
     'fitness',
     'study',
@@ -18,9 +23,100 @@ class QuestsScreen extends ConsumerWidget {
     'chore'
   ];
   static const _difficulties = ['easy', 'medium', 'hard', 'epic'];
+  static const _diffPreview = {
+    'easy': '50 XP • 10g • -5 HP',
+    'medium': '150 XP • 25g • -15 HP',
+    'hard': '300 XP • 50g • -25 HP',
+    'epic': '600 XP • 100g • -40 HP',
+  };
+
+  String _selectedFilter = 'all';
+
+  Future<void> _handleComplete(QuestTask quest) async {
+    final res = await ref.read(questsProvider.notifier).completeQuest(quest.id);
+    if (!mounted) return;
+    if (!res.success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not complete quest.'),
+          backgroundColor: AppTheme.danger,
+        ),
+      );
+      return;
+    }
+
+    final parts = <String>[
+      '+${res.xpEarned} XP',
+      if (res.goldEarned > 0) '+${res.goldEarned}g',
+      if (res.bossDamage > 0)
+        res.bossDefeated
+            ? 'BOSS SLAIN!'
+            : 'Boss -${res.bossDamage} HP',
+      if (res.leveledUp) 'LEVEL UP → ${res.newLevel}!',
+    ];
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            Icon(
+              res.leveledUp ? LucideIcons.trophy : LucideIcons.check,
+              color: Colors.black,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                parts.join(' • '),
+                style: const TextStyle(
+                  color: Colors.black,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: res.leveledUp ? AppTheme.secondary : AppTheme.accent,
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 3),
+      ),
+    );
+  }
+
+  Future<void> _handleFail(QuestTask quest) async {
+    final ok = await ref.read(questsProvider.notifier).failQuest(quest.id);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            Icon(ok ? LucideIcons.skull : LucideIcons.alertTriangle,
+                color: Colors.white),
+            const SizedBox(width: 8),
+            Text(ok
+                ? '-${quest.hpPenalty} HP Lost!'
+                : 'Could not update quest.'),
+          ],
+        ),
+        backgroundColor: AppTheme.danger,
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  Future<void> _handleDelete(QuestTask quest) async {
+    final ok = await ref.read(questsProvider.notifier).deleteQuest(quest.id);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(ok ? 'Quest abandoned.' : 'Could not delete quest.'),
+        backgroundColor: ok ? AppTheme.surfaceVariant : AppTheme.danger,
+      ),
+    );
+  }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final questsAsync = ref.watch(questsProvider);
 
     return Scaffold(
@@ -31,9 +127,7 @@ class QuestsScreen extends ConsumerWidget {
           IconButton(
             icon: const Icon(LucideIcons.wand2, color: AppTheme.primary),
             tooltip: 'AI Suggestions',
-            onPressed: () {
-              _showSuggestions(context, ref);
-            },
+            onPressed: () => _showSuggestions(context),
           ),
         ],
       ),
@@ -45,108 +139,120 @@ class QuestsScreen extends ConsumerWidget {
             end: Alignment.bottomCenter,
           ),
         ),
-        child: questsAsync.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (err, stack) => Center(
-            child: _RetryMessage(
-              message: friendlyError(err),
-              onRetry: () => ref.invalidate(questsProvider),
+        child: Column(
+          children: [
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+              child: Row(
+                children: ['all', ..._categories].map((cat) {
+                  final active = _selectedFilter == cat;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(
+                        cat[0].toUpperCase() + cat.substring(1),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: active ? Colors.black : AppTheme.textPrimary,
+                        ),
+                      ),
+                      selected: active,
+                      selectedColor: AppTheme.secondary,
+                      backgroundColor: AppTheme.surfaceVariant,
+                      onSelected: (_) => setState(() => _selectedFilter = cat),
+                    ),
+                  );
+                }).toList(),
+              ),
             ),
-          ),
-          data: (quests) {
-            if (quests.isEmpty) {
-              return Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(LucideIcons.checkCircle,
-                        size: 64, color: AppTheme.textSecondary),
-                    const SizedBox(height: 16),
-                    Text('All Quests Completed!',
-                        style: Theme.of(context).textTheme.titleLarge),
-                    const SizedBox(height: 8),
-                    Text('Rest well, Hero, or seek out new challenges.',
-                        style: Theme.of(context).textTheme.bodyMedium),
-                  ],
+            Expanded(
+              child: questsAsync.when(
+                loading: () =>
+                    const Center(child: CircularProgressIndicator()),
+                error: (err, stack) => Center(
+                  child: _RetryMessage(
+                    message: friendlyError(err),
+                    onRetry: () => ref.invalidate(questsProvider),
+                  ),
                 ),
-              );
-            }
-            return ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: quests.length,
-              itemBuilder: (context, index) {
-                final quest = quests[index];
-                return QuestCard(
-                  quest: quest,
-                  onComplete: () async {
-                    final ok = await ref
-                        .read(questsProvider.notifier)
-                        .completeQuest(quest.id);
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Row(
-                          children: [
-                            Icon(ok ? LucideIcons.check : LucideIcons.alertTriangle,
-                                color: Colors.white),
-                            const SizedBox(width: 8),
-                            Text(ok
-                                ? '+${quest.xpReward} XP Gained!'
-                                : 'Could not complete quest.'),
-                          ],
-                        ),
-                        backgroundColor: ok ? AppTheme.accent : AppTheme.danger,
-                        behavior: SnackBarBehavior.floating,
-                        duration: const Duration(seconds: 2),
+                data: (quests) {
+                  final filtered = _selectedFilter == 'all'
+                      ? quests
+                      : quests
+                          .where((q) => q.category == _selectedFilter)
+                          .toList();
+                  if (filtered.isEmpty) {
+                    return RefreshIndicator(
+                      color: AppTheme.secondary,
+                      onRefresh: () =>
+                          ref.read(questsProvider.notifier).refresh(),
+                      child: ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        children: [
+                          SizedBox(
+                            height: MediaQuery.of(context).size.height * 0.55,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(LucideIcons.checkCircle,
+                                    size: 64, color: AppTheme.textSecondary),
+                                const SizedBox(height: 16),
+                                Text(
+                                  quests.isEmpty
+                                      ? 'All Quests Completed!'
+                                      : 'No $_selectedFilter quests right now.',
+                                  style: Theme.of(context).textTheme.titleLarge,
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  'Tap + New Quest or try AI Suggestions.',
+                                  style:
+                                      Theme.of(context).textTheme.bodyMedium,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     );
-                  },
-                  onFail: () async {
-                    final ok = await ref
-                        .read(questsProvider.notifier)
-                        .failQuest(quest.id);
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Row(
-                          children: [
-                            Icon(ok ? LucideIcons.skull : LucideIcons.alertTriangle,
-                                color: Colors.white),
-                            const SizedBox(width: 8),
-                            Text(ok
-                                ? '-${quest.hpPenalty} HP Lost!'
-                                : 'Could not update quest.'),
-                          ],
-                        ),
-                        backgroundColor: AppTheme.danger,
-                        behavior: SnackBarBehavior.floating,
-                        duration: const Duration(seconds: 2),
-                      ),
-                    );
-                  },
-                );
-              },
-            );
-          },
+                  }
+                  return RefreshIndicator(
+                    color: AppTheme.secondary,
+                    onRefresh: () =>
+                        ref.read(questsProvider.notifier).refresh(),
+                    child: ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 90),
+                      itemCount: filtered.length,
+                      itemBuilder: (context, index) {
+                        final quest = filtered[index];
+                        return QuestCard(
+                          quest: quest,
+                          onComplete: () => _handleComplete(quest),
+                          onFail: () => _handleFail(quest),
+                          onDelete: () => _handleDelete(quest),
+                        );
+                      },
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {
-          _showQuestSheet(context, ref);
-        },
+        onPressed: () => _showQuestSheet(context),
         backgroundColor: AppTheme.primary,
-        icon: const Icon(LucideIcons.plus),
+        icon: const Icon(LucideIcons.plus, color: Colors.white),
         label: const Text('New Quest',
-            style: TextStyle(fontWeight: FontWeight.bold)),
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
       ),
     );
   }
 
-  void _showQuestSheet(
-    BuildContext context,
-    WidgetRef ref, {
-    QuestTask? seed,
-  }) {
+  Future<void> _showQuestSheet(BuildContext context, {QuestTask? seed}) async {
     final title = TextEditingController(text: seed?.title ?? '');
     final description = TextEditingController(text: seed?.description ?? '');
     var category =
@@ -154,12 +260,12 @@ class QuestsScreen extends ConsumerWidget {
     var difficulty =
         _difficulties.contains(seed?.difficulty) ? seed!.difficulty : 'medium';
 
-    showModalBottomSheet(
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppTheme.surface,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => Padding(
+        builder: (ctx, setSheetState) => Padding(
           padding: EdgeInsets.fromLTRB(
             16,
             16,
@@ -187,11 +293,12 @@ class QuestsScreen extends ConsumerWidget {
                     child: DropdownButtonFormField<String>(
                       initialValue: category,
                       items: _categories
-                          .map(
-                              (v) => DropdownMenuItem(value: v, child: Text(v)))
+                          .map((v) => DropdownMenuItem(
+                              value: v,
+                              child: Text(v[0].toUpperCase() + v.substring(1))))
                           .toList(),
                       onChanged: (v) =>
-                          setState(() => category = v ?? category),
+                          setSheetState(() => category = v ?? category),
                       decoration: const InputDecoration(labelText: 'Category'),
                     ),
                   ),
@@ -200,23 +307,37 @@ class QuestsScreen extends ConsumerWidget {
                     child: DropdownButtonFormField<String>(
                       initialValue: difficulty,
                       items: _difficulties
-                          .map(
-                              (v) => DropdownMenuItem(value: v, child: Text(v)))
+                          .map((v) => DropdownMenuItem(
+                              value: v,
+                              child: Text(v[0].toUpperCase() + v.substring(1))))
                           .toList(),
                       onChanged: (v) =>
-                          setState(() => difficulty = v ?? difficulty),
+                          setSheetState(() => difficulty = v ?? difficulty),
                       decoration:
                           const InputDecoration(labelText: 'Difficulty'),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 10),
+              Text(
+                'Base reward: ${_diffPreview[difficulty] ?? ''}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppTheme.secondary,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 14),
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
-                  icon: const Icon(LucideIcons.plus),
-                  label: const Text('Save Quest'),
+                  style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.primary),
+                  icon: const Icon(LucideIcons.plus, color: Colors.white),
+                  label: const Text('Save Quest',
+                      style: TextStyle(
+                          color: Colors.white, fontWeight: FontWeight.bold)),
                   onPressed: () async {
                     if (title.text.trim().isEmpty) return;
                     await ref.read(questsProvider.notifier).createQuest(
@@ -234,9 +355,12 @@ class QuestsScreen extends ConsumerWidget {
         ),
       ),
     );
+
+    title.dispose();
+    description.dispose();
   }
 
-  Future<void> _showSuggestions(BuildContext context, WidgetRef ref) async {
+  Future<void> _showSuggestions(BuildContext context) async {
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -259,10 +383,10 @@ class QuestsScreen extends ConsumerWidget {
               (quest) => ListTile(
                 title: Text(quest.title),
                 subtitle: Text('${quest.category} • ${quest.difficulty}'),
-                trailing: const Icon(LucideIcons.plus),
+                trailing: const Icon(LucideIcons.plus, color: AppTheme.accent),
                 onTap: () {
                   Navigator.pop(ctx);
-                  _showQuestSheet(context, ref, seed: quest);
+                  _showQuestSheet(context, seed: quest);
                 },
               ),
             ),
@@ -273,7 +397,7 @@ class QuestsScreen extends ConsumerWidget {
       if (context.mounted) {
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('AI suggestions failed: $e')),
+          SnackBar(content: Text('AI suggestions failed: ${friendlyError(e)}')),
         );
       }
     }

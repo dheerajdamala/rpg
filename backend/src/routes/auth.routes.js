@@ -2,17 +2,17 @@ const express = require('express');
 const router = express.Router();
 const { db } = require('../config/firebase');
 const { logger } = require('../config/logger');
+const { verifyToken } = require('../middleware/auth');
 
 /**
  * POST /api/auth/register
  * Called after Firebase signup to create user game profile
  */
-router.post('/register', async (req, res, next) => {
+router.post('/register', verifyToken, async (req, res, next) => {
   try {
-    const { uid, name, email } = req.body;
-    if (!uid || !name) {
-      return res.status(400).json({ error: 'uid and name are required' });
-    }
+    const uid = req.user.uid;
+    const email = req.user.email || req.body.email || '';
+    const name = String(req.body.name || '').trim() || email.split('@')[0] || 'Adventurer';
 
     const userRef = db.collection('users').doc(uid);
     const existing = await userRef.get();

@@ -18,9 +18,10 @@ def analyze_habits(tasks: List[Dict]) -> Dict[str, Any]:
 
     total = len(tasks)
     completed = [t for t in tasks if t.get("completed")]
-    failed = [t for t in tasks if t.get("failed") or not t.get("completed")]
+    failed = [t for t in tasks if t.get("failed")]
+    resolved = len(completed) + len(failed)
 
-    completion_rate = round(len(completed) / total * 100) if total else 0
+    completion_rate = round(len(completed) / resolved * 100) if resolved else 0
 
     # ── Category breakdown ──────────────────────────────────────────────────
     cat_completed: Dict[str, int] = defaultdict(int)

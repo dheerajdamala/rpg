@@ -5,6 +5,7 @@ import 'package:rpg_frontend/presentation/screens/dashboard/dashboard_screen.dar
 import 'package:rpg_frontend/presentation/screens/quests/quests_screen.dart';
 import 'package:rpg_frontend/presentation/screens/character/character_screen.dart';
 import 'package:rpg_frontend/presentation/screens/inventory/inventory_screen.dart';
+import 'package:rpg_frontend/presentation/screens/arena/arena_screen.dart';
 import 'package:rpg_frontend/presentation/screens/auth/login_screen.dart';
 import 'package:rpg_frontend/presentation/widgets/scaffold_with_nav_bar.dart';
 import 'package:rpg_frontend/presentation/providers/auth_provider.dart';
@@ -18,6 +19,8 @@ final _shellNavigatorCharacterKey =
     GlobalKey<NavigatorState>(debugLabel: 'shellCharacter');
 final _shellNavigatorInventoryKey =
     GlobalKey<NavigatorState>(debugLabel: 'shellInventory');
+final _shellNavigatorArenaKey =
+    GlobalKey<NavigatorState>(debugLabel: 'shellArena');
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   final authState = ref.watch(authStateChangesProvider);
@@ -83,6 +86,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/inventory',
                 builder: (context, state) => const InventoryScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            navigatorKey: _shellNavigatorArenaKey,
+            routes: [
+              GoRoute(
+                path: '/arena',
+                builder: (context, state) => const ArenaScreen(),
               ),
             ],
           ),

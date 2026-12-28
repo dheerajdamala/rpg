@@ -1,38 +1,27 @@
 const cron = require('node-cron');
-const { db, rtdb } = require('../config/firebase');
+const { admin, db, rtdb } = require('../config/firebase');
 const { logger } = require('../config/logger');
-const { getMissedHpPenalty, applyHpChange, isDefeated } = require('../services/hpService');
-const { getLevelFromXP } = require('../services/xpService');
-
-// ─── Helper: Current ISO week key ─────────────────────────────────────────────
-
-const getWeekKey = () => {
-  const now = new Date();
-  const jan1 = new Date(now.getFullYear(), 0, 1);
-  const week = Math.ceil(((now - jan1) / 86400000 + jan1.getDay() + 1) / 7);
-  return `${now.getFullYear()}_${week}`;
-};
+const { getMissedHpPenalty, applyHpChange, isDefeated, getMaxHp, HP_RECOVERY } = require('../services/hpService');
+const { getLevelFromXP, xpForLevel, totalXpForLevel } = require('../services/xpService');
+const { getWeekKey } = require('../services/weekKey');
 
 // ─── Job 1: Midnight HP Penalty ───────────────────────────────────────────────
-// Runs every day at 00:05 (5 minutes past midnight) to catch all timezones
-// Checks for tasks that were due today but not completed → applies HP penalty
+// Runs every day at 00:05 UTC
+// Checks for incomplete, non-failed tasks whose dueDate is BEFORE today (overdue)
 
 const runMidnightHpPenalty = async () => {
   logger.info('⚙️  [CRON] Running midnight HP penalty check...');
 
   const now = new Date();
   const todayStart = new Date(now);
-  todayStart.setHours(0, 0, 0, 0);
-  const todayEnd = new Date(now);
-  todayEnd.setHours(23, 59, 59, 999);
+  todayStart.setUTCHours(0, 0, 0, 0);
 
   try {
-    // Find all incomplete, non-failed tasks that were due today
+    // Find all incomplete, non-failed tasks that are past due (dueDate < todayStart)
     const snapshot = await db.collection('tasks')
       .where('completed', '==', false)
       .where('failed', '==', false)
-      .where('dueDate', '>=', todayStart.toISOString())
-      .where('dueDate', '<=', todayEnd.toISOString())
+      .where('dueDate', '<', todayStart.toISOString())
       .get();
 
     if (snapshot.empty) {
@@ -116,9 +105,7 @@ const runWeeklyBossResolution = async () => {
   const now = new Date();
   const lastWeek = new Date(now);
   lastWeek.setDate(lastWeek.getDate() - 7);
-  const jan1 = new Date(lastWeek.getFullYear(), 0, 1);
-  const lastWeekNum = Math.ceil(((lastWeek - jan1) / 86400000 + jan1.getDay() + 1) / 7);
-  const lastWeekKey = `${lastWeek.getFullYear()}_${lastWeekNum}`;
+  const lastWeekKey = getWeekKey(lastWeek);
   const bossId = `boss_week_${lastWeekKey}`;
 
   try {
@@ -163,12 +150,20 @@ const runWeeklyBossResolution = async () => {
           const contribution = participants[uid] / totalDamage;
           const xpReward = Math.round(boss.reward.xp * contribution);
           const goldReward = Math.round(boss.reward.gold * contribution);
+          const newTotalXp = (user.totalXp || 0) + xpReward;
+          const newLevel = getLevelFromXP(newTotalXp);
+          const xpIntoLevel = Math.max(0, newTotalXp - totalXpForLevel(newLevel));
+          const newHp = applyHpChange(user.hp || 100, HP_RECOVERY.boss_defeated, newLevel);
 
           await userRef.update({
-            totalXp: (user.totalXp || 0) + xpReward,
-            xp: (user.totalXp || 0) + xpReward,
-            gold: (user.gold || 0) + goldReward,
-            achievements: [...(user.achievements || []), `boss_slayer_${lastWeekKey}`],
+            totalXp: newTotalXp,
+            xp: xpIntoLevel,
+            xpToNextLevel: xpForLevel(newLevel),
+            level: newLevel,
+            maxHp: getMaxHp(newLevel),
+            hp: newHp,
+            gold: admin.firestore.FieldValue.increment(goldReward),
+            achievements: admin.firestore.FieldValue.arrayUnion(`boss_slayer_${lastWeekKey}`),
           });
 
           logger.info(`[CRON] Rewarded ${uid}: +${xpReward} XP, +${goldReward}g`);
@@ -186,10 +181,16 @@ const runWeeklyBossResolution = async () => {
 
           const user = userDoc.data();
           const penaltyXp = 100;
+          const newTotalXp = Math.max(0, (user.totalXp || 0) - penaltyXp);
+          const newLevel = getLevelFromXP(newTotalXp);
+          const xpIntoLevel = Math.max(0, newTotalXp - totalXpForLevel(newLevel));
 
           await userRef.update({
-            totalXp: Math.max(0, (user.totalXp || 0) - penaltyXp),
-            xp: Math.max(0, (user.totalXp || 0) - penaltyXp),
+            totalXp: newTotalXp,
+            xp: xpIntoLevel,
+            xpToNextLevel: xpForLevel(newLevel),
+            level: newLevel,
+            maxHp: getMaxHp(newLevel),
           });
         } catch (e) {
           logger.error(`[CRON] Failed to penalize ${uid}: ${e.message}`);

@@ -5,6 +5,7 @@ class QuestTask {
   final String category; // fitness, study, social, creative, chore
   final String difficulty; // easy, medium, hard, epic
   final int xpReward;
+  final int goldReward;
   final int hpPenalty;
   final DateTime dueDate;
   final bool isCompleted;
@@ -17,6 +18,7 @@ class QuestTask {
     required this.category,
     required this.difficulty,
     required this.xpReward,
+    this.goldReward = 0,
     required this.hpPenalty,
     required this.dueDate,
     this.isCompleted = false,
@@ -34,6 +36,7 @@ class QuestTask {
       category: category,
       difficulty: difficulty,
       xpReward: xpReward,
+      goldReward: goldReward,
       hpPenalty: hpPenalty,
       dueDate: dueDate,
       isCompleted: isCompleted ?? this.isCompleted,
@@ -48,8 +51,9 @@ class QuestTask {
       description: json['description'] ?? '',
       category: json['category'] ?? 'general',
       difficulty: json['difficulty'] ?? 'easy',
-      xpReward: json['xpReward'] ?? 0,
-      hpPenalty: json['hpPenalty'] ?? 0,
+      xpReward: (json['xpReward'] as num?)?.toInt() ?? 0,
+      goldReward: (json['goldReward'] as num?)?.toInt() ?? 0,
+      hpPenalty: (json['hpPenalty'] as num?)?.toInt() ?? 0,
       dueDate: json['dueDate'] != null
           ? DateTime.parse(json['dueDate'])
           : DateTime.now(),

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:rpg_frontend/presentation/providers/arena_provider.dart';
 import 'package:rpg_frontend/presentation/providers/user_provider.dart';
 import 'package:rpg_frontend/services/api_client.dart';
 
@@ -71,6 +72,7 @@ class OutfitRepository {
       data: {'outfitId': outfitId},
     );
     ref.invalidate(userProvider);
+    ref.invalidate(characterDataProvider);
   }
 }
 
@@ -88,6 +90,7 @@ class OutfitNotifier extends StateNotifier<AsyncValue<OutfitAnalysisResult?>> {
     try {
       final result = await _repository.analyzeOutfit(imageFile);
       state = AsyncData(result);
+      _repository.ref.invalidate(characterDataProvider);
       return result;
     } catch (e, st) {
       state = AsyncError(e, st);
